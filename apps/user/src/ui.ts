@@ -2,6 +2,8 @@ const styles = `
   * { box-sizing: border-box; }
   body { font-family: system-ui, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; }
   .wrap { max-width: 720px; margin: 60px auto; padding: 0 16px; }
+  .wrap.wide { max-width: 1100px; }
+  .table-wrap { overflow-x: auto; }
   .card { background:#1e293b; border:1px solid #334155; border-radius:12px; padding:24px; }
   h1 { font-size: 20px; margin: 0 0 16px; }
   label { display:block; font-size:13px; color:#94a3b8; margin: 12px 0 4px; }
@@ -16,11 +18,11 @@ const styles = `
   th, td { text-align:left; padding:8px; border-bottom:1px solid #334155; font-size:14px; }
 `;
 
-export function layout(title: string, body: string): string {
+export function layout(title: string, body: string, wide = false): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · My AI Router</title><style>${styles}</style></head>
-<body><div class="wrap">${body}</div></body></html>`;
+<body><div class="wrap${wide ? " wide" : ""}">${body}</div></body></html>`;
 }
 
 export function loginPage(error: boolean): string {
@@ -41,18 +43,54 @@ export function loginPage(error: boolean): string {
   );
 }
 
-export function dashboardPage(user: { email: string; balance: string }): string {
+export type TxRow = {
+  kind: string;
+  amount: string;
+  balanceAfter: string;
+  note: string | null;
+  createdAt: Date;
+};
+
+export function dashboardPage(user: {
+  email: string;
+  balance: string;
+  totalGranted: string;
+  totalSpent: string;
+  transactions: TxRow[];
+}): string {
+  const rows = user.transactions.length
+    ? user.transactions
+        .map(
+          (t) => `<tr>
+            <td>${t.kind}</td>
+            <td>${Number(t.amount).toFixed(6)}</td>
+            <td>${Number(t.balanceAfter).toFixed(6)}</td>
+            <td class="muted">${t.note ?? ""}</td>
+            <td class="muted">${t.createdAt.toISOString()}</td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="5" class="muted">No transactions yet.</td></tr>`;
+
   return layout(
     "Dashboard",
     `<div class="card">
       <h1>Dashboard</h1>
       <p class="muted">Signed in as <strong>${user.email}</strong></p>
       <p class="muted">Available balance</p>
-      <div class="balance">${user.balance}</div>
-      <p class="muted">Chat and usage history will appear in later steps.</p>
+      <div class="balance">${Number(user.balance).toFixed(6)}</div>
+      <p class="muted">Total granted: ${Number(user.totalGranted).toFixed(6)} · Total spent: ${Number(user.totalSpent).toFixed(6)}</p>
+      <h2>Transactions</h2>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Type</th><th>Amount</th><th>Balance after</th><th>Note</th><th>Time</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      </div>
       <p><a href="/models">Available models →</a></p>
       <form method="post" action="/logout"><button type="submit">Log out</button></form>
     </div>`,
+    true,
   );
 }
 

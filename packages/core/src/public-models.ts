@@ -71,6 +71,7 @@ export type MappedProviderModel = {
   costOut: string;
   enabled: boolean;
   providerStatus: string;
+  status: string;
 };
 
 export async function listMappedProviderModels(
@@ -87,6 +88,7 @@ export async function listMappedProviderModels(
       costOut: providerModels.costOut,
       enabled: providerModels.enabled,
       providerStatus: providers.status,
+      status: providerModels.status,
     })
     .from(providerModelMap)
     .innerJoin(providerModels, eq(providerModelMap.providerModelId, providerModels.id))
@@ -106,10 +108,15 @@ export type SellRates = {
 };
 
 export function computeSellRates(
-  mapped: Pick<MappedProviderModel, "costIn" | "costCache" | "costOut" | "enabled" | "providerStatus">[],
+  mapped: Pick<
+    MappedProviderModel,
+    "costIn" | "costCache" | "costOut" | "enabled" | "providerStatus" | "status"
+  >[],
   profitPercent: number,
 ): SellRates {
-  const usable = mapped.filter((m) => m.enabled && m.providerStatus === "active");
+  const usable = mapped.filter(
+    (m) => m.enabled && m.providerStatus === "active" && m.status === "active",
+  );
   const max = (key: "costIn" | "costCache" | "costOut") =>
     usable.reduce((acc, m) => Math.max(acc, Number(m[key])), 0);
 
@@ -173,13 +180,13 @@ export async function listClientCatalog(): Promise<ClientModel[]> {
     string,
     Pick<
       (typeof models)[number],
-      "costIn" | "costCache" | "costOut" | "enabled" | "providerStatus"
+      "costIn" | "costCache" | "costOut" | "enabled" | "providerStatus" | "status"
     >[]
   >();
 
   for (const m of models) {
     const name = m.clientModelName.trim();
-    if (!name || !m.enabled || m.providerStatus !== "active") continue;
+    if (!name || !m.enabled || m.providerStatus !== "active" || m.status !== "active") continue;
     const list = groups.get(name) ?? [];
     list.push(m);
     groups.set(name, list);

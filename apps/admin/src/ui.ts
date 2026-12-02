@@ -53,7 +53,7 @@ export function dashboardPage(user: { email: string; isAdmin: boolean }): string
     `<div class="card">
       <h1>Admin dashboard</h1>
       <p class="muted">Signed in as <strong>${user.email}</strong> (${user.isAdmin ? "admin" : "user"})</p>
-      <p><a href="/providers">Providers →</a> · <a href="/models">Models →</a></p>
+      <p><a href="/providers">Providers →</a> · <a href="/models">Models →</a> · <a href="/users">Users →</a></p>
       <p class="muted">Models, pricing and budgets will appear in the next steps.</p>
       <form method="post" action="/logout"><button type="submit">Log out</button></form>
     </div>`,
@@ -445,5 +445,62 @@ export function publicModelsPage(
       <p><a href="/">← Dashboard</a></p>
     </div>
     ${cards}`,
+  );
+}
+
+export type UserRow = {
+  id: string;
+  email: string;
+  creditBalance: string;
+  isAdmin: boolean;
+  status: string;
+  txCount: number;
+};
+
+export function usersPage(items: UserRow[]): string {
+  const rows = items.length
+    ? items
+        .map(
+          (u) => `<tr>
+            <td>${u.email}</td>
+            <td>${Number(u.creditBalance).toFixed(6)}</td>
+            <td>${u.isAdmin ? "admin" : "user"}</td>
+            <td>${u.status}</td>
+            <td>${u.txCount}</td>
+            <td>
+              <form method="post" action="/users/${u.id}/grant" class="inline">
+                <input name="amount" type="number" step="0.000001" min="0" placeholder="Amount" required>
+                <input name="note" placeholder="Note (optional)">
+                <button type="submit">Grant test budget</button>
+              </form>
+            </td>
+            <td>
+              <form method="post" action="/users/${u.id}/status" class="inline">
+                <input type="hidden" name="status" value="${u.status === "active" ? "disabled" : "active"}">
+                <button type="submit">${u.status === "active" ? "Deactivate" : "Activate"}</button>
+              </form>
+              <form method="post" action="/users/${u.id}/delete" onsubmit="return confirm('Delete user and all their data?')">
+                <button type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="7" class="muted">No users yet.</td></tr>`;
+
+  return layout(
+    "Users",
+    `<div class="card">
+      <h1>Users</h1>
+      <p class="muted">Grant test budget as a recorded transaction. Balances are never edited directly.</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Email</th><th>Credit</th><th>Role</th><th>Status</th><th>Transactions</th><th>Grant</th><th>Actions</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      </div>
+      <p><a href="/">← Dashboard</a></p>
+    </div>`,
+    true,
   );
 }

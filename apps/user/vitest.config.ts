@@ -6,6 +6,7 @@ config({ path: fileURLToPath(new URL("../../.env", import.meta.url)) });
 
 export default defineConfig({
   test: {
+    fileParallelism: false,
     env: {
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
     },

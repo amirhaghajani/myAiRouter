@@ -56,6 +56,7 @@ describe("admin models page", () => {
   it("lists models sorted by name with the provider column", async () => {
     await createProviderModel(providerA, {
       upstreamModelId: "zeta-model",
+      clientModelName: "client-zeta",
       costIn: "1",
       costCache: "1",
       costOut: "1",

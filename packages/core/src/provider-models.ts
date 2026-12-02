@@ -63,7 +63,11 @@ export async function listAllProviderModels(): Promise<ProviderModelWithProvider
     })
     .from(providerModels)
     .innerJoin(providers, eq(providerModels.providerId, providers.id))
-    .orderBy(asc(providerModels.upstreamModelId), asc(providers.name));
+    .orderBy(
+      asc(providerModels.clientModelName),
+      asc(providerModels.upstreamModelId),
+      asc(providers.name),
+    );
 }
 
 export async function createProviderModel(providerId: string, input: ProviderModelInput) {

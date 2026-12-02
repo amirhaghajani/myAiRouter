@@ -9,7 +9,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     const password = body?.password ?? "";
 
     const user = await findUserByEmail(email);
-    if (!user || !verifyPassword(password, user.passwordHash)) {
+    if (!user || user.status !== "active" || !verifyPassword(password, user.passwordHash)) {
       reply.redirect("/login?error=1");
       return;
     }

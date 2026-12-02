@@ -1,3 +1,4 @@
+import { getWalletSummary } from "@ai-router/core/accounting";
 import { findUserById } from "@ai-router/core/users";
 import type { FastifyInstance } from "fastify";
 import { requireAuth } from "../auth";
@@ -15,6 +16,15 @@ export async function registerPageRoutes(app: FastifyInstance) {
       reply.redirect("/login");
       return;
     }
-    reply.type("text/html").send(dashboardPage({ email: user.email, balance: user.creditBalance }));
+    const summary = await getWalletSummary(req.user.sub);
+    reply.type("text/html").send(
+      dashboardPage({
+        email: user.email,
+        balance: summary.balance,
+        totalGranted: summary.totalGranted,
+        totalSpent: summary.totalSpent,
+        transactions: summary.transactions,
+      }),
+    );
   });
 }

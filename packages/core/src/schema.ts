@@ -8,6 +8,7 @@ export const users = pgTable("users", {
     .notNull()
     .default("0"),
   isAdmin: boolean("is_admin").notNull().default(false),
+  status: text("status").notNull().default("active"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -123,3 +124,31 @@ export const providerModelMap = pgTable(
 
 export type PublicModel = typeof publicModels.$inferSelect;
 export type ProviderModelMap = typeof providerModelMap.$inferSelect;
+
+export const creditTransactions = pgTable("credit_transactions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  amount: numeric("amount", { precision: 16, scale: 6 }).notNull(),
+  balanceAfter: numeric("balance_after", { precision: 16, scale: 6 }).notNull(),
+  requestId: uuid("request_id"),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const providerTransactions = pgTable("provider_transactions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  providerId: uuid("provider_id")
+    .notNull()
+    .references(() => providers.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  amount: numeric("amount", { precision: 16, scale: 6 }).notNull(),
+  balanceAfter: numeric("balance_after", { precision: 16, scale: 6 }).notNull(),
+  requestId: uuid("request_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type CreditTransaction = typeof creditTransactions.$inferSelect;
+export type ProviderTransaction = typeof providerTransactions.$inferSelect;

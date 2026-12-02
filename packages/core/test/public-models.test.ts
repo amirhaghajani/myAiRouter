@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { computeSellRates } from "../src/public-models";
 
+const active = (cost: number) => ({
+  costIn: String(cost),
+  costCache: String(cost),
+  costOut: String(cost),
+  enabled: true,
+  providerStatus: "active",
+  status: "active",
+});
+
 describe("computeSellRates", () => {
   it("uses the highest enabled provider cost per component", () => {
     const rates = computeSellRates(
       [
-        { costIn: "1", costCache: "0.5", costOut: "2", enabled: true, providerStatus: "active" },
-        { costIn: "3", costCache: "0.2", costOut: "1", enabled: true, providerStatus: "active" },
+        { ...active(1), costCache: "0.5", costOut: "2" },
+        { ...active(3), costCache: "0.2", costOut: "1" },
       ],
       20,
     );
@@ -20,9 +29,10 @@ describe("computeSellRates", () => {
   it("ignores disabled models and providers", () => {
     const rates = computeSellRates(
       [
-        { costIn: "1", costCache: "1", costOut: "1", enabled: true, providerStatus: "active" },
-        { costIn: "9", costCache: "9", costOut: "9", enabled: false, providerStatus: "active" },
-        { costIn: "9", costCache: "9", costOut: "9", enabled: true, providerStatus: "disabled" },
+        active(1),
+        { ...active(9), enabled: false },
+        { ...active(9), providerStatus: "disabled" },
+        { ...active(9), status: "disabled" },
       ],
       0,
     );
