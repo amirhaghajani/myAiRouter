@@ -2,6 +2,8 @@ const styles = `
   * { box-sizing: border-box; }
   body { font-family: system-ui, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; }
   .wrap { max-width: 720px; margin: 60px auto; padding: 0 16px; }
+  .wrap.wide { max-width: 1280px; }
+  .table-wrap { overflow-x: auto; }
   .card { background:#1e293b; border:1px solid #334155; border-radius:12px; padding:24px; }
   h1 { font-size: 20px; margin: 0 0 16px; }
   label { display:block; font-size:13px; color:#94a3b8; margin: 12px 0 4px; }
@@ -21,11 +23,11 @@ const styles = `
   .inline button { margin:0; width:auto; }
 `;
 
-export function layout(title: string, body: string): string {
+export function layout(title: string, body: string, wide = false): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Admin</title><style>${styles}</style></head>
-<body><div class="wrap">${body}</div></body></html>`;
+<body><div class="wrap${wide ? " wide" : ""}">${body}</div></body></html>`;
 }
 
 export function loginPage(error: boolean): string {
@@ -276,10 +278,12 @@ export function modelsPage(
         <button type="submit">Save profit</button>
       </form>
       <p><button type="button" onclick="openCreate()">+ New model</button></p>
+      <div class="table-wrap">
       <table>
         <thead><tr><th>Model</th><th>Provider</th><th>In</th><th>Client In</th><th>Cache</th><th>Client Cache</th><th>Out</th><th>Client Out</th><th>Priority</th><th>Enabled</th><th>Status</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
+      </div>
       <p class="muted">Client prices = real cost × (1 + profit%). Costs are per 1M tokens. To edit providers, go to <a href="/providers">Providers</a>.</p>
       <p><a href="/">← Dashboard</a></p>
     </div>
@@ -350,5 +354,6 @@ export function modelsPage(
         dlg.showModal();
       }
     </script>`,
+    true,
   );
 }
