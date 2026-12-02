@@ -1,0 +1,28 @@
+import cookie from "@fastify/cookie";
+import formbody from "@fastify/formbody";
+import jwt from "@fastify/jwt";
+import { config } from "@ai-router/core/config";
+import { ensureDatabase } from "@ai-router/core/ensure-db";
+import Fastify from "fastify";
+import { registerAuthRoutes } from "./routes/auth";
+import { registerPageRoutes } from "./routes/pages";
+
+export async function buildApp() {
+  await ensureDatabase();
+
+  const app = Fastify({ logger: true });
+
+  await app.register(cookie);
+  await app.register(jwt, {
+    secret: config.JWT_SECRET,
+    cookie: { cookieName: "token" },
+  });
+  await app.register(formbody);
+
+  app.get("/health", async () => ({ ok: true }));
+
+  await app.register(registerAuthRoutes);
+  await app.register(registerPageRoutes);
+
+  return app;
+}

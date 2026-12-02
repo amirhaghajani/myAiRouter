@@ -1,0 +1,33 @@
+{
+  "name": "@ai-router/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config.ts",
+    "./db": "./src/db.ts",
+    "./schema": "./src/schema.ts",
+    "./auth": "./src/auth.ts",
+    "./users": "./src/users.ts",
+    "./keys": "./src/keys.ts",
+    "./ensure-db": "./src/ensure-db.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "bootstrap": "tsx src/bootstrap.ts",
+    "migrate": "tsx src/bootstrap.ts && drizzle-kit push",
+    "seed": "tsx src/seed.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "drizzle-orm": "^0.38.2",
+    "pg": "^8.13.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.11.10",
+    "drizzle-kit": "^0.30.1"
+  }
+}

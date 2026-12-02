@@ -1,0 +1,34 @@
+import { config as loadEnv } from "dotenv";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+
+function loadDotEnv() {
+  let dir = process.cwd();
+  for (let i = 0; i < 8; i++) {
+    const candidate = path.join(dir, ".env");
+    if (existsSync(candidate)) {
+      loadEnv({ path: candidate });
+      return;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  loadDotEnvFallback();
+}
+
+function loadDotEnvFallback() {
+  loadEnv();
+}
+
+loadDotEnv();
+
+const schema = z.object({
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  JWT_SECRET: z.string().min(8, "JWT_SECRET must be at least 8 chars"),
+  ADMIN_PORT: z.coerce.number().int().positive().default(3001),
+  USER_PORT: z.coerce.number().int().positive().default(3002),
+});
+
+export const config = schema.parse(process.env);

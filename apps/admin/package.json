@@ -1,0 +1,19 @@
+{
+  "name": "@ai-router/admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai-router/core": "workspace:*",
+    "@fastify/cookie": "^9.4.0",
+    "@fastify/formbody": "^7.3.0",
+    "@fastify/jwt": "^8.0.1",
+    "drizzle-orm": "^0.38.2",
+    "fastify": "^4.28.1",
+    "zod": "^3.24.1"
+  }
+}
