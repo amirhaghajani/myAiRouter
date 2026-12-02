@@ -1,6 +1,6 @@
 import { grantTestBudget } from "@ai-router/core/accounting";
 import { db, pool } from "@ai-router/core/db";
-import { users } from "@ai-router/core/schema";
+import { users, requests } from "@ai-router/core/schema";
 import { createUser } from "@ai-router/core/users";
 import { inArray } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -24,6 +24,16 @@ beforeEach(async () => {
   const user = await createUser({ email: USER_EMAIL, password: "user1234", isAdmin: false });
   userId = user.id;
   await grantTestBudget(userId, "5", "welcome");
+  await db.insert(requests).values({
+    userId,
+    surface: "api",
+    clientModelName: "chat-model",
+    status: "completed",
+    promptTokens: 10,
+    completionTokens: 5,
+    cachedTokens: 1,
+    actualSell: "0.001000",
+  });
 });
 
 afterAll(async () => {
@@ -39,6 +49,8 @@ describe("user dashboard", () => {
     expect(res.body).toContain("5.000000");
     expect(res.body).toContain("test_budget");
     expect(res.body).toContain("welcome");
+    expect(res.body).toContain("In tokens");
+    expect(res.body).toContain("chat-model");
     await app.close();
   });
 });

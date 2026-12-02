@@ -152,3 +152,57 @@ export const providerTransactions = pgTable("provider_transactions", {
 
 export type CreditTransaction = typeof creditTransactions.$inferSelect;
 export type ProviderTransaction = typeof providerTransactions.$inferSelect;
+
+export const requests = pgTable(
+  "requests",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    idempotencyKey: text("idempotency_key"),
+    fingerprint: text("fingerprint"),
+    surface: text("surface").notNull(),
+    clientModelName: text("client_model_name").notNull(),
+    providerModelId: uuid("provider_model_id").references(() => providerModels.id, {
+      onDelete: "set null",
+    }),
+    providerId: uuid("provider_id").references(() => providers.id, { onDelete: "set null" }),
+    status: text("status").notNull(),
+    estimateSell: numeric("estimate_sell", { precision: 16, scale: 6 }).notNull().default("0"),
+    estimateCost: numeric("estimate_cost", { precision: 16, scale: 6 }).notNull().default("0"),
+    actualSell: numeric("actual_sell", { precision: 16, scale: 6 }).notNull().default("0"),
+    actualCost: numeric("actual_cost", { precision: 16, scale: 6 }).notNull().default("0"),
+    profitPercent: numeric("profit_percent", { precision: 8, scale: 4 }).notNull().default("0"),
+    userCostIn: numeric("user_cost_in", { precision: 16, scale: 6 }).notNull().default("0"),
+    userCostCache: numeric("user_cost_cache", { precision: 16, scale: 6 }).notNull().default("0"),
+    userCostOut: numeric("user_cost_out", { precision: 16, scale: 6 }).notNull().default("0"),
+    providerCostIn: numeric("provider_cost_in", { precision: 16, scale: 6 })
+      .notNull()
+      .default("0"),
+    providerCostCache: numeric("provider_cost_cache", { precision: 16, scale: 6 })
+      .notNull()
+      .default("0"),
+    providerCostOut: numeric("provider_cost_out", { precision: 16, scale: 6 })
+      .notNull()
+      .default("0"),
+    promptTokens: integer("prompt_tokens").notNull().default(0),
+    completionTokens: integer("completion_tokens").notNull().default(0),
+    cachedTokens: integer("cached_tokens").notNull().default(0),
+    responseText: text("response_text"),
+    error: text("error"),
+    providerSentAt: timestamp("provider_sent_at", { withTimezone: true }),
+    providerReceivedAt: timestamp("provider_received_at", { withTimezone: true }),
+    userSentAt: timestamp("user_sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (table) => ({
+    idempotencyUnique: uniqueIndex("requests_idempotency_unique").on(
+      table.userId,
+      table.idempotencyKey,
+    ),
+  }),
+);
+
+export type RequestRow = typeof requests.$inferSelect;

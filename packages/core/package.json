@@ -18,7 +18,9 @@
     "./provider-models": "./src/provider-models.ts",
     "./settings": "./src/settings.ts",
     "./public-models": "./src/public-models.ts",
-    "./accounting": "./src/accounting.ts"
+    "./accounting": "./src/accounting.ts",
+    "./upstream": "./src/upstream.ts",
+    "./completion": "./src/completion.ts"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",

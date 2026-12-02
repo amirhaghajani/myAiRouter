@@ -51,12 +51,23 @@ export type TxRow = {
   createdAt: Date;
 };
 
+export type UsageRow = {
+  clientModelName: string;
+  status: string;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  actualSell: string;
+  createdAt: Date;
+};
+
 export function dashboardPage(user: {
   email: string;
   balance: string;
   totalGranted: string;
   totalSpent: string;
   transactions: TxRow[];
+  usage: UsageRow[];
 }): string {
   const rows = user.transactions.length
     ? user.transactions
@@ -72,6 +83,22 @@ export function dashboardPage(user: {
         .join("")
     : `<tr><td colspan="5" class="muted">No transactions yet.</td></tr>`;
 
+  const usageRows = user.usage.length
+    ? user.usage
+        .map(
+          (u) => `<tr>
+            <td>${u.clientModelName}</td>
+            <td>${u.promptTokens}</td>
+            <td>${u.completionTokens}</td>
+            <td>${u.cachedTokens}</td>
+            <td>${Number(u.actualSell).toFixed(6)}</td>
+            <td>${u.status}</td>
+            <td class="muted">${u.createdAt.toISOString()}</td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="7" class="muted">No requests yet.</td></tr>`;
+
   return layout(
     "Dashboard",
     `<div class="card">
@@ -85,6 +112,13 @@ export function dashboardPage(user: {
       <table>
         <thead><tr><th>Type</th><th>Amount</th><th>Balance after</th><th>Note</th><th>Time</th></tr></thead>
         <tbody>${rows}</tbody>
+      </table>
+      </div>
+      <h2>Usage</h2>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Model</th><th>In tokens</th><th>Out tokens</th><th>Cached</th><th>Cost</th><th>Status</th><th>Time</th></tr></thead>
+        <tbody>${usageRows}</tbody>
       </table>
       </div>
       <p><a href="/models">Available models →</a></p>

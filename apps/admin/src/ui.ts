@@ -53,7 +53,7 @@ export function dashboardPage(user: { email: string; isAdmin: boolean }): string
     `<div class="card">
       <h1>Admin dashboard</h1>
       <p class="muted">Signed in as <strong>${user.email}</strong> (${user.isAdmin ? "admin" : "user"})</p>
-      <p><a href="/providers">Providers →</a> · <a href="/models">Models →</a> · <a href="/users">Users →</a></p>
+      <p><a href="/providers">Providers →</a> · <a href="/models">Models →</a> · <a href="/users">Users →</a> · <a href="/usages">Usages →</a></p>
       <p class="muted">Models, pricing and budgets will appear in the next steps.</p>
       <form method="post" action="/logout"><button type="submit">Log out</button></form>
     </div>`,
@@ -496,6 +496,65 @@ export function usersPage(items: UserRow[]): string {
       <div class="table-wrap">
       <table>
         <thead><tr><th>Email</th><th>Credit</th><th>Role</th><th>Status</th><th>Transactions</th><th>Grant</th><th>Actions</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      </div>
+      <p><a href="/">← Dashboard</a></p>
+    </div>`,
+    true,
+  );
+}
+
+export type AdminUsageRow = {
+  id: string;
+  userEmail: string | null;
+  clientModelName: string;
+  providerName: string | null;
+  status: string;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  actualSell: string;
+  actualCost: string;
+  createdAt: Date;
+  providerSentAt: Date | null;
+  providerReceivedAt: Date | null;
+  userSentAt: Date | null;
+};
+
+export function usagesPage(items: AdminUsageRow[]): string {
+  const fmtDuration = (from: Date | null, to: Date | null) =>
+    from && to ? `${to.getTime() - from.getTime()} ms` : "—";
+
+  const rows = items.length
+    ? items
+        .map(
+          (r) => `<tr>
+            <td>${r.userEmail ?? ""}</td>
+            <td>${r.clientModelName}</td>
+            <td>${r.promptTokens}</td>
+            <td>${r.completionTokens}</td>
+            <td>${r.cachedTokens}</td>
+            <td>${Number(r.actualSell).toFixed(6)}</td>
+            <td>${(Number(r.actualSell) - Number(r.actualCost)).toFixed(6)}</td>
+            <td>${r.status}</td>
+            <td class="muted">${r.createdAt.toISOString()}</td>
+            <td class="muted">${r.providerSentAt ? r.providerSentAt.toISOString() : "—"}</td>
+            <td class="muted">${r.providerName ?? "—"}</td>
+            <td>${fmtDuration(r.providerSentAt, r.providerReceivedAt)}</td>
+            <td>${fmtDuration(r.providerReceivedAt, r.userSentAt)}</td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="13" class="muted">No requests yet.</td></tr>`;
+
+  return layout(
+    "Usages",
+    `<div class="card">
+      <h1>Usages</h1>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>User</th><th>Model</th><th>In</th><th>Out</th><th>Cached</th><th>Cost</th><th>Profit</th><th>Status</th><th>Received</th><th>Sent to provider</th><th>Provider</th><th>Provider duration</th><th>Send-to-user duration</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>

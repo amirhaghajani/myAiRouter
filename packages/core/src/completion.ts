@@ -1,0 +1,304 @@
+import { and, desc, eq, lt } from "drizzle-orm";
+import {
+  refundProviderBudget,
+  refundUserCredit,
+  reserveProviderBudget,
+  reserveUserCredit,
+  settleProviderBudget,
+  settleUserCredit,
+} from "./accounting";
+import { db } from "./db";
+import { computeCost } from "./pricing";
+import {
+  listAllProviderModels,
+  listRoutableProviderModels,
+} from "./provider-models";
+import { computeSellRates } from "./public-models";
+import { providerModels, providers, requests, users } from "./schema";
+import { getPricingSettings } from "./settings";
+import type { CompletionRequest } from "./upstream";
+import { callUpstream, parseUsage } from "./upstream";
+
+export type CompletionResult =
+  | { kind: "replay"; status: number; body: unknown }
+  | { kind: "pending" }
+  | { kind: "ok"; status: number; body: unknown }
+  | { kind: "error"; status: number; error: string };
+
+const n = (value: string | number) => Number(value);
+const s = (value: number) => value.toFixed(6);
+
+function estimatePromptTokens(body: CompletionRequest): number {
+  const chars = body.messages.reduce((acc, m) => acc + (m.content?.length ?? 0), 0);
+  return Math.max(1, Math.ceil(chars / 4));
+}
+
+export async function handleCompletion(
+  userId: string,
+  body: CompletionRequest,
+  idempotencyKey: string | null,
+  surface: string,
+): Promise<CompletionResult> {
+  const clientModelName = body.model.trim();
+
+  if (idempotencyKey) {
+    const [existing] = await db
+      .select()
+      .from(requests)
+      .where(and(eq(requests.userId, userId), eq(requests.idempotencyKey, idempotencyKey)))
+      .limit(1);
+    if (existing) {
+      if (existing.status === "completed") {
+        return { kind: "replay", status: 200, body: JSON.parse(existing.responseText ?? "null") };
+      }
+      if (existing.status === "pending") return { kind: "pending" };
+      return { kind: "error", status: 502, error: existing.error ?? "upstream failed" };
+    }
+  }
+
+  const [all, settings] = await Promise.all([listAllProviderModels(), getPricingSettings()]);
+  const profit = Number(settings.profitPercent);
+
+  const group = all.filter(
+    (m) =>
+      m.clientModelName.trim() === clientModelName &&
+      m.enabled &&
+      m.status === "active" &&
+      m.providerStatus === "active",
+  );
+  if (group.length === 0) {
+    return { kind: "error", status: 404, error: "unknown model" };
+  }
+
+  const sell = computeSellRates(group, profit);
+  const userCostRates = {
+    costIn: n(sell.costIn),
+    costCache: n(sell.costCache),
+    costOut: n(sell.costOut),
+  };
+  const userSellRates = {
+    costIn: n(sell.sellIn),
+    costCache: n(sell.sellCache),
+    costOut: n(sell.sellOut),
+  };
+
+  const estimateUsage = {
+    promptTokens: estimatePromptTokens(body),
+    completionTokens: Math.max(1, Number(body.max_tokens ?? 256)),
+    cachedTokens: 0,
+  };
+  const estimateSell = s(computeCost(estimateUsage, userSellRates).cost);
+
+  const reserved = await reserveUserCredit(userId, estimateSell);
+  if (!reserved) {
+    return { kind: "error", status: 402, error: "insufficient credit" };
+  }
+
+  let requestId: string;
+  try {
+    const [row] = await db
+      .insert(requests)
+      .values({
+        userId,
+        idempotencyKey: idempotencyKey ?? null,
+        surface,
+        clientModelName,
+        status: "pending",
+        estimateSell,
+        profitPercent: String(profit),
+        userCostIn: sell.costIn,
+        userCostCache: sell.costCache,
+        userCostOut: sell.costOut,
+      })
+      .returning();
+    requestId = row.id;
+  } catch (err) {
+    await refundUserCredit(userId, estimateSell);
+
+    if (idempotencyKey) {
+      const [existing] = await db
+        .select()
+        .from(requests)
+        .where(and(eq(requests.userId, userId), eq(requests.idempotencyKey, idempotencyKey)))
+        .limit(1);
+      if (existing?.status === "completed") {
+        return { kind: "replay", status: 200, body: JSON.parse(existing.responseText ?? "null") };
+      }
+      if (existing?.status === "pending") return { kind: "pending" };
+    }
+    throw err;
+  }
+
+  const routable = await listRoutableProviderModels(clientModelName);
+  let lastError = "no provider available";
+  let attempted = false;
+
+  for (const provider of routable) {
+    const providerRates = {
+      costIn: n(provider.costIn),
+      costCache: n(provider.costCache),
+      costOut: n(provider.costOut),
+    };
+    const estimateCost = s(computeCost(estimateUsage, providerRates).cost);
+
+    const providerReserved = await reserveProviderBudget(provider.providerId, estimateCost);
+    if (!providerReserved) {
+      lastError = "provider budget exhausted";
+      continue;
+    }
+    attempted = true;
+    const providerSentAt = new Date();
+    await db
+      .update(requests)
+      .set({
+        providerSentAt,
+        providerModelId: provider.id,
+        providerId: provider.providerId,
+        providerCostIn: provider.costIn,
+        providerCostCache: provider.costCache,
+        providerCostOut: provider.costOut,
+      })
+      .where(eq(requests.id, requestId));
+
+    try {
+      const json = await callUpstream(provider, body);
+      const providerReceivedAt = new Date();
+      const usage = parseUsage(json);
+      const actualCost = computeCost(usage, providerRates).cost;
+      const actualSell = computeCost(usage, userSellRates).cost;
+
+      await settleUserCredit(userId, estimateSell, s(actualSell), requestId);
+      await settleProviderBudget(provider.providerId, estimateCost, s(actualCost), requestId);
+
+      const responseBody = { ...(json as Record<string, unknown>), model: clientModelName };
+      const responseText = JSON.stringify(responseBody);
+      await db
+        .update(requests)
+        .set({
+          status: "completed",
+          providerModelId: provider.id,
+          actualSell: s(actualSell),
+          actualCost: s(actualCost),
+          providerCostIn: provider.costIn,
+          providerCostCache: provider.costCache,
+          providerCostOut: provider.costOut,
+          promptTokens: usage.promptTokens,
+          completionTokens: usage.completionTokens,
+          cachedTokens: usage.cachedTokens,
+          responseText,
+          providerReceivedAt,
+          userSentAt: new Date(),
+          completedAt: new Date(),
+        })
+        .where(eq(requests.id, requestId));
+
+      return { kind: "ok", status: 200, body: responseBody };
+    } catch (err) {
+      await refundProviderBudget(provider.providerId, estimateCost, requestId);
+      lastError = (err as Error).message;
+      continue;
+    }
+  }
+
+  await refundUserCredit(userId, estimateSell, requestId, "all providers failed");
+  await db
+    .update(requests)
+    .set({ status: "failed", error: lastError, completedAt: new Date() })
+    .where(eq(requests.id, requestId));
+
+  return { kind: "error", status: attempted ? 502 : 503, error: lastError };
+}
+
+export type UserRequestSummary = {
+  id: string;
+  clientModelName: string;
+  status: string;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  actualSell: string;
+  createdAt: Date;
+};
+
+export async function listUserRequests(userId: string): Promise<UserRequestSummary[]> {
+  return db
+    .select({
+      id: requests.id,
+      clientModelName: requests.clientModelName,
+      status: requests.status,
+      promptTokens: requests.promptTokens,
+      completionTokens: requests.completionTokens,
+      cachedTokens: requests.cachedTokens,
+      actualSell: requests.actualSell,
+      createdAt: requests.createdAt,
+    })
+    .from(requests)
+    .where(eq(requests.userId, userId))
+    .orderBy(desc(requests.createdAt));
+}
+
+export type AdminRequestRow = {
+  id: string;
+  userEmail: string | null;
+  clientModelName: string;
+  providerName: string | null;
+  status: string;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  actualSell: string;
+  actualCost: string;
+  createdAt: Date;
+  providerSentAt: Date | null;
+  providerReceivedAt: Date | null;
+  userSentAt: Date | null;
+};
+
+export async function listAllRequestsWithDetails(): Promise<AdminRequestRow[]> {
+  return db
+    .select({
+      id: requests.id,
+      userEmail: users.email,
+      clientModelName: requests.clientModelName,
+      providerName: providers.name,
+      status: requests.status,
+      promptTokens: requests.promptTokens,
+      completionTokens: requests.completionTokens,
+      cachedTokens: requests.cachedTokens,
+      actualSell: requests.actualSell,
+      actualCost: requests.actualCost,
+      createdAt: requests.createdAt,
+      providerSentAt: requests.providerSentAt,
+      providerReceivedAt: requests.providerReceivedAt,
+      userSentAt: requests.userSentAt,
+    })
+    .from(requests)
+    .leftJoin(users, eq(requests.userId, users.id))
+    .leftJoin(providerModels, eq(requests.providerModelId, providerModels.id))
+    .leftJoin(providers, eq(providerModels.providerId, providers.id))
+    .orderBy(desc(requests.createdAt));
+}
+
+export async function recoverStalePendingRequests(
+  maxAgeMs = 10 * 60 * 1000,
+): Promise<number> {
+  const cutoff = new Date(Date.now() - maxAgeMs);
+  const stale = await db
+    .select()
+    .from(requests)
+    .where(and(eq(requests.status, "pending"), lt(requests.createdAt, cutoff)));
+
+  let recovered = 0;
+  for (const row of stale) {
+    await refundUserCredit(row.userId, row.estimateSell, row.id, "stale pending recovered");
+    if (row.providerId) {
+      await refundProviderBudget(row.providerId, row.estimateCost, row.id);
+    }
+    await db
+      .update(requests)
+      .set({ status: "failed", error: "stale pending recovered", completedAt: new Date() })
+      .where(eq(requests.id, row.id));
+    recovered++;
+  }
+  return recovered;
+}

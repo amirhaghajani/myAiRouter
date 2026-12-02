@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "./db";
 import { providerModelCostHistory, providerModels, providers } from "./schema";
 
@@ -130,4 +130,48 @@ export async function updateProviderModel(id: string, input: ProviderModelInput)
 
 export async function deleteProviderModel(id: string) {
   await db.delete(providerModels).where(eq(providerModels.id, id));
+}
+
+export type RoutableProviderModel = {
+  id: string;
+  providerId: string;
+  providerName: string;
+  baseUrl: string;
+  apiKeyEnc: string;
+  budgetRemaining: string;
+  upstreamModelId: string;
+  costIn: string;
+  costCache: string;
+  costOut: string;
+  priority: number;
+};
+
+export async function listRoutableProviderModels(
+  clientModelName: string,
+): Promise<RoutableProviderModel[]> {
+  return db
+    .select({
+      id: providerModels.id,
+      providerId: providers.id,
+      providerName: providers.name,
+      baseUrl: providers.baseUrl,
+      apiKeyEnc: providers.apiKeyEnc,
+      budgetRemaining: providers.budgetRemaining,
+      upstreamModelId: providerModels.upstreamModelId,
+      costIn: providerModels.costIn,
+      costCache: providerModels.costCache,
+      costOut: providerModels.costOut,
+      priority: providerModels.priority,
+    })
+    .from(providerModels)
+    .innerJoin(providers, eq(providerModels.providerId, providers.id))
+    .where(
+      and(
+        eq(providerModels.clientModelName, clientModelName),
+        eq(providerModels.enabled, true),
+        eq(providerModels.status, "active"),
+        eq(providers.status, "active"),
+      ),
+    )
+    .orderBy(asc(providerModels.priority), asc(providerModels.id));
 }
