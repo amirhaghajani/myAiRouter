@@ -5,6 +5,7 @@ import { config } from "@ai-router/core/config";
 import { ensureDatabase } from "@ai-router/core/ensure-db";
 import Fastify from "fastify";
 import { registerAuthRoutes } from "./routes/auth";
+import { registerCatalogRoutes } from "./routes/catalog";
 import { registerPageRoutes } from "./routes/pages";
 
 export async function buildApp() {
@@ -23,6 +24,7 @@ export async function buildApp() {
 
   await app.register(registerAuthRoutes);
   await app.register(registerPageRoutes);
+  await app.register(registerCatalogRoutes);
 
   return app;
 }

@@ -223,6 +223,7 @@ export type ModelRow = {
   providerId: string;
   providerName: string;
   upstreamModelId: string;
+  clientModelName: string;
   costIn: string;
   costCache: string;
   costOut: string;
@@ -242,6 +243,7 @@ export function modelsPage(
         .map(
           (m) => `<tr>
             <td>${m.upstreamModelId}</td>
+            <td>${m.clientModelName || "<span class='muted'>—</span>"}</td>
             <td class="muted">${m.providerName}</td>
             <td>${Number(m.costIn).toFixed(4)}</td>
             <td>${client(m.costIn)}</td>
@@ -254,7 +256,7 @@ export function modelsPage(
             <td>${m.status}</td>
             <td>
               <button type="button" onclick="openEdit(this)"
-                data-id="${m.id}" data-model="${m.upstreamModelId}" data-provider="${m.providerName}"
+                data-id="${m.id}" data-model="${m.upstreamModelId}" data-client="${m.clientModelName}" data-provider="${m.providerName}"
                 data-in="${Number(m.costIn)}" data-cache="${Number(m.costCache)}" data-out="${Number(m.costOut)}"
                 data-priority="${m.priority}" data-enabled="${m.enabled}" data-status="${m.status}">Edit</button>
               <form method="post" action="/models/${m.id}/delete" onsubmit="return confirm('Delete model?')"><button type="submit">Delete</button></form>
@@ -262,7 +264,7 @@ export function modelsPage(
           </tr>`,
         )
         .join("")
-    : `<tr><td colspan="12" class="muted">No models yet.</td></tr>`;
+    : `<tr><td colspan="13" class="muted">No models yet.</td></tr>`;
 
   const options = providerOptions
     .map((p) => `<option value="${p.id}">${p.name}</option>`)
@@ -280,7 +282,7 @@ export function modelsPage(
       <p><button type="button" onclick="openCreate()">+ New model</button></p>
       <div class="table-wrap">
       <table>
-        <thead><tr><th>Model</th><th>Provider</th><th>In</th><th>Client In</th><th>Cache</th><th>Client Cache</th><th>Out</th><th>Client Out</th><th>Priority</th><th>Enabled</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Model</th><th>Client model name</th><th>Provider</th><th>In</th><th>Client In</th><th>Cache</th><th>Client Cache</th><th>Out</th><th>Client Out</th><th>Priority</th><th>Enabled</th><th>Status</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>
@@ -293,6 +295,8 @@ export function modelsPage(
         <h2 id="modelDialogTitle">New model</h2>
         <label for="f_model">Model name</label>
         <input id="f_model" name="upstreamModelId" required>
+        <label for="f_client">Client model name (shown to users)</label>
+        <input id="f_client" name="clientModelName" placeholder="deepseek-chat" required>
         <label for="f_provider">Provider</label>
         <select id="f_provider" name="providerId" required>${options}</select>
         <label for="f_in">Cost in (per 1M)</label>
@@ -329,6 +333,7 @@ export function modelsPage(
         form.action = '/models';
         title.textContent = 'New model';
         document.getElementById('f_model').value = '';
+        document.getElementById('f_client').value = '';
         document.getElementById('f_in').value = '0';
         document.getElementById('f_cache').value = '0';
         document.getElementById('f_out').value = '0';
@@ -343,6 +348,7 @@ export function modelsPage(
         form.action = '/models/' + btn.dataset.id;
         title.textContent = 'Edit model';
         document.getElementById('f_model').value = btn.dataset.model;
+        document.getElementById('f_client').value = btn.dataset.client;
         document.getElementById('f_in').value = btn.dataset.in;
         document.getElementById('f_cache').value = btn.dataset.cache;
         document.getElementById('f_out').value = btn.dataset.out;
@@ -355,5 +361,89 @@ export function modelsPage(
       }
     </script>`,
     true,
+  );
+}
+
+export type PublicModelCard = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  mapped: {
+    providerModelId: string;
+    upstreamModelId: string;
+    providerName: string;
+  }[];
+  rates: {
+    sellIn: string;
+    sellCache: string;
+    sellOut: string;
+    profitPercent: number;
+  };
+};
+
+export function publicModelsPage(
+  items: PublicModelCard[],
+  providerModelOptions: { id: string; label: string }[],
+): string {
+  const cards = items.length
+    ? items
+        .map((m) => {
+          const mappedRows = m.mapped.length
+            ? m.mapped
+                .map(
+                  (pm) => `<li>
+                    ${pm.upstreamModelId} <span class="muted">· ${pm.providerName}</span>
+                    <form method="post" action="/public-models/${m.id}/unmap" class="inline">
+                      <input type="hidden" name="providerModelId" value="${pm.providerModelId}">
+                      <button type="submit">Remove</button>
+                    </form>
+                  </li>`,
+                )
+                .join("")
+            : `<li class="muted">No provider models mapped.</li>`;
+
+          const options = providerModelOptions
+            .map((o) => `<option value="${o.id}">${o.label}</option>`)
+            .join("");
+
+          return `<div class="card">
+            <h2>${m.name} <span class="muted">(${m.enabled ? "enabled" : "disabled"})</span></h2>
+            <p class="muted">Client sell (per 1M): In ${m.rates.sellIn} · Cache ${m.rates.sellCache} · Out ${m.rates.sellOut} · Profit ${m.rates.profitPercent}%</p>
+            <ul>${mappedRows}</ul>
+            <form method="post" action="/public-models/${m.id}/map" class="inline">
+              <select name="providerModelId" required>${options}</select>
+              <button type="submit">Map provider model</button>
+            </form>
+            <form method="post" action="/public-models/${m.id}" class="inline">
+              <label for="name-${m.id}">Name</label>
+              <input id="name-${m.id}" name="name" value="${m.name}" required>
+              <label for="enabled-${m.id}">Enabled</label>
+              <select id="enabled-${m.id}" name="enabled">
+                <option value="true" ${m.enabled ? "selected" : ""}>true</option>
+                <option value="false" ${m.enabled ? "" : "selected"}>false</option>
+              </select>
+              <button type="submit">Save</button>
+            </form>
+            <form method="post" action="/public-models/${m.id}/delete" onsubmit="return confirm('Delete public model?')">
+              <button type="submit">Delete</button>
+            </form>
+          </div>`;
+        })
+        .join("")
+    : `<div class="card"><p class="muted">No public models yet.</p></div>`;
+
+  return layout(
+    "Public models",
+    `<div class="card">
+      <h1>Public models</h1>
+      <p class="muted">These are the only model names clients see. Map provider models to each one.</p>
+      <form method="post" action="/public-models" class="inline">
+        <label for="newName">New public model</label>
+        <input id="newName" name="name" placeholder="deepseek-chat" required>
+        <button type="submit">Add</button>
+      </form>
+      <p><a href="/">← Dashboard</a></p>
+    </div>
+    ${cards}`,
   );
 }

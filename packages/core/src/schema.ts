@@ -43,6 +43,7 @@ export const providerModels = pgTable(
       .notNull()
       .references(() => providers.id, { onDelete: "cascade" }),
     upstreamModelId: text("upstream_model_id").notNull(),
+    clientModelName: text("client_model_name").notNull().default(""),
     costIn: numeric("cost_in", { precision: 16, scale: 6 }).notNull().default("0"),
     costCache: numeric("cost_cache", { precision: 16, scale: 6 }).notNull().default("0"),
     costOut: numeric("cost_out", { precision: 16, scale: 6 }).notNull().default("0"),
@@ -93,3 +94,32 @@ export const profitHistory = pgTable("profit_history", {
 
 export type PricingSettings = typeof pricingSettings.$inferSelect;
 export type ProfitHistory = typeof profitHistory.$inferSelect;
+
+export const publicModels = pgTable("public_models", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull().unique(),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const providerModelMap = pgTable(
+  "provider_model_map",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    providerModelId: uuid("provider_model_id")
+      .notNull()
+      .references(() => providerModels.id, { onDelete: "cascade" }),
+    publicModelId: uuid("public_model_id")
+      .notNull()
+      .references(() => publicModels.id, { onDelete: "cascade" }),
+  },
+  (table) => ({
+    mapUnique: uniqueIndex("provider_model_map_unique").on(
+      table.providerModelId,
+      table.publicModelId,
+    ),
+  }),
+);
+
+export type PublicModel = typeof publicModels.$inferSelect;
+export type ProviderModelMap = typeof providerModelMap.$inferSelect;

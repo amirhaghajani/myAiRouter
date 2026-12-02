@@ -65,6 +65,7 @@ describe("admin models page", () => {
     });
     await createProviderModel(providerB, {
       upstreamModelId: "alpha-model",
+      clientModelName: "client-alpha",
       costIn: "1",
       costCache: "1",
       costOut: "1",
@@ -78,6 +79,8 @@ describe("admin models page", () => {
     const res = await app.inject({ method: "GET", url: "/models", headers: { cookie } });
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain("Alpha Provider");
+    expect(res.body).toContain("Client model name");
+    expect(res.body).toContain("client-alpha");
     expect(res.body).toContain("Beta Provider");
     expect(res.body.indexOf("alpha-model")).toBeLessThan(res.body.indexOf("zeta-model"));
     await app.close();
@@ -93,6 +96,7 @@ describe("admin models page", () => {
       payload: {
         providerId: providerA,
         upstreamModelId: "new-model",
+        clientModelName: "client-new",
         costIn: "1",
         costCache: "0.5",
         costOut: "2",
@@ -128,6 +132,7 @@ describe("admin models page", () => {
       headers: { cookie },
       payload: {
         upstreamModelId: "edit-me",
+        clientModelName: "client-edit",
         costIn: "9",
         costCache: "1",
         costOut: "1",

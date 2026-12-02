@@ -16,7 +16,8 @@
     "./providers": "./src/providers.ts",
     "./pricing": "./src/pricing.ts",
     "./provider-models": "./src/provider-models.ts",
-    "./settings": "./src/settings.ts"
+    "./settings": "./src/settings.ts",
+    "./public-models": "./src/public-models.ts"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",

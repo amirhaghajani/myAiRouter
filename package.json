@@ -7,7 +7,7 @@
     "dev": "pnpm -r --parallel dev",
     "migrate": "pnpm --filter @ai-router/core migrate",
     "seed": "pnpm --filter @ai-router/core seed",
-    "test": "pnpm --filter @ai-router/core test:db && pnpm -r test"
+    "test": "pnpm --filter @ai-router/core test:db && pnpm -r --workspace-concurrency=1 test"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

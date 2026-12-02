@@ -1,0 +1,200 @@
+import { and, asc, eq } from "drizzle-orm";
+import { db } from "./db";
+import { listAllProviderModels } from "./provider-models";
+import {
+  providerModelMap,
+  providerModels,
+  providers,
+  publicModels,
+} from "./schema";
+import { getPricingSettings } from "./settings";
+
+export async function listPublicModels() {
+  return db.select().from(publicModels).orderBy(asc(publicModels.name));
+}
+
+export async function getPublicModel(id: string) {
+  const rows = await db
+    .select()
+    .from(publicModels)
+    .where(eq(publicModels.id, id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createPublicModel(name: string) {
+  const rows = await db.insert(publicModels).values({ name }).returning();
+  return rows[0];
+}
+
+export async function updatePublicModel(
+  id: string,
+  input: { name: string; enabled: boolean },
+) {
+  const rows = await db
+    .update(publicModels)
+    .set({ name: input.name, enabled: input.enabled })
+    .where(eq(publicModels.id, id))
+    .returning();
+  return rows[0] ?? null;
+}
+
+export async function deletePublicModel(id: string) {
+  await db.delete(publicModels).where(eq(publicModels.id, id));
+}
+
+export async function mapProviderModel(publicModelId: string, providerModelId: string) {
+  await db
+    .insert(providerModelMap)
+    .values({ publicModelId, providerModelId })
+    .onConflictDoNothing();
+}
+
+export async function unmapProviderModel(publicModelId: string, providerModelId: string) {
+  await db
+    .delete(providerModelMap)
+    .where(
+      and(
+        eq(providerModelMap.publicModelId, publicModelId),
+        eq(providerModelMap.providerModelId, providerModelId),
+      ),
+    );
+}
+
+export type MappedProviderModel = {
+  mapId: string;
+  providerModelId: string;
+  upstreamModelId: string;
+  providerName: string;
+  costIn: string;
+  costCache: string;
+  costOut: string;
+  enabled: boolean;
+  providerStatus: string;
+};
+
+export async function listMappedProviderModels(
+  publicModelId: string,
+): Promise<MappedProviderModel[]> {
+  return db
+    .select({
+      mapId: providerModelMap.id,
+      providerModelId: providerModels.id,
+      upstreamModelId: providerModels.upstreamModelId,
+      providerName: providers.name,
+      costIn: providerModels.costIn,
+      costCache: providerModels.costCache,
+      costOut: providerModels.costOut,
+      enabled: providerModels.enabled,
+      providerStatus: providers.status,
+    })
+    .from(providerModelMap)
+    .innerJoin(providerModels, eq(providerModelMap.providerModelId, providerModels.id))
+    .innerJoin(providers, eq(providerModels.providerId, providers.id))
+    .where(eq(providerModelMap.publicModelId, publicModelId))
+    .orderBy(asc(providerModels.upstreamModelId), asc(providers.name));
+}
+
+export type SellRates = {
+  profitPercent: number;
+  costIn: string;
+  costCache: string;
+  costOut: string;
+  sellIn: string;
+  sellCache: string;
+  sellOut: string;
+};
+
+export function computeSellRates(
+  mapped: Pick<MappedProviderModel, "costIn" | "costCache" | "costOut" | "enabled" | "providerStatus">[],
+  profitPercent: number,
+): SellRates {
+  const usable = mapped.filter((m) => m.enabled && m.providerStatus === "active");
+  const max = (key: "costIn" | "costCache" | "costOut") =>
+    usable.reduce((acc, m) => Math.max(acc, Number(m[key])), 0);
+
+  const costIn = max("costIn");
+  const costCache = max("costCache");
+  const costOut = max("costOut");
+  const mult = 1 + profitPercent / 100;
+
+  return {
+    profitPercent,
+    costIn: costIn.toFixed(6),
+    costCache: costCache.toFixed(6),
+    costOut: costOut.toFixed(6),
+    sellIn: (costIn * mult).toFixed(6),
+    sellCache: (costCache * mult).toFixed(6),
+    sellOut: (costOut * mult).toFixed(6),
+  };
+}
+
+export async function getSellRates(publicModelId: string): Promise<SellRates> {
+  const [mapped, settings] = await Promise.all([
+    listMappedProviderModels(publicModelId),
+    getPricingSettings(),
+  ]);
+  return computeSellRates(mapped, Number(settings.profitPercent));
+}
+
+export type PublicModelWithRates = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  mapped: MappedProviderModel[];
+  rates: SellRates;
+};
+
+export async function listPublicModelsWithRates(): Promise<PublicModelWithRates[]> {
+  const [models, settings] = await Promise.all([listPublicModels(), getPricingSettings()]);
+  const profit = Number(settings.profitPercent);
+
+  return Promise.all(
+    models.map(async (m) => {
+      const mapped = await listMappedProviderModels(m.id);
+      return { id: m.id, name: m.name, enabled: m.enabled, mapped, rates: computeSellRates(mapped, profit) };
+    }),
+  );
+}
+
+export type ClientModel = {
+  name: string;
+  sellIn: string;
+  sellCache: string;
+  sellOut: string;
+  profitPercent: number;
+};
+
+export async function listClientCatalog(): Promise<ClientModel[]> {
+  const [models, settings] = await Promise.all([listAllProviderModels(), getPricingSettings()]);
+  const profit = Number(settings.profitPercent);
+
+  const groups = new Map<
+    string,
+    Pick<
+      (typeof models)[number],
+      "costIn" | "costCache" | "costOut" | "enabled" | "providerStatus"
+    >[]
+  >();
+
+  for (const m of models) {
+    const name = m.clientModelName.trim();
+    if (!name || !m.enabled || m.providerStatus !== "active") continue;
+    const list = groups.get(name) ?? [];
+    list.push(m);
+    groups.set(name, list);
+  }
+
+  return [...groups.entries()]
+    .map(([name, list]) => {
+      const rates = computeSellRates(list, profit);
+      return {
+        name,
+        sellIn: rates.sellIn,
+        sellCache: rates.sellCache,
+        sellOut: rates.sellOut,
+        profitPercent: profit,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

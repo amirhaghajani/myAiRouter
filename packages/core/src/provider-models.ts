@@ -4,6 +4,7 @@ import { providerModelCostHistory, providerModels, providers } from "./schema";
 
 export type ProviderModelInput = {
   upstreamModelId: string;
+  clientModelName?: string;
   costIn: string;
   costCache: string;
   costOut: string;
@@ -34,12 +35,14 @@ export type ProviderModelWithProvider = {
   providerId: string;
   providerName: string;
   upstreamModelId: string;
+  clientModelName: string;
   costIn: string;
   costCache: string;
   costOut: string;
   priority: number;
   enabled: boolean;
   status: string;
+  providerStatus: string;
 };
 
 export async function listAllProviderModels(): Promise<ProviderModelWithProvider[]> {
@@ -49,12 +52,14 @@ export async function listAllProviderModels(): Promise<ProviderModelWithProvider
       providerId: providerModels.providerId,
       providerName: providers.name,
       upstreamModelId: providerModels.upstreamModelId,
+      clientModelName: providerModels.clientModelName,
       costIn: providerModels.costIn,
       costCache: providerModels.costCache,
       costOut: providerModels.costOut,
       priority: providerModels.priority,
       enabled: providerModels.enabled,
       status: providerModels.status,
+      providerStatus: providers.status,
     })
     .from(providerModels)
     .innerJoin(providers, eq(providerModels.providerId, providers.id))
@@ -68,6 +73,7 @@ export async function createProviderModel(providerId: string, input: ProviderMod
       .values({
         providerId,
         upstreamModelId: input.upstreamModelId,
+        clientModelName: input.clientModelName ?? "",
         costIn: input.costIn,
         costCache: input.costCache,
         costOut: input.costOut,
@@ -94,6 +100,7 @@ export async function updateProviderModel(id: string, input: ProviderModelInput)
       .update(providerModels)
       .set({
         upstreamModelId: input.upstreamModelId,
+        clientModelName: input.clientModelName ?? "",
         costIn: input.costIn,
         costCache: input.costCache,
         costOut: input.costOut,

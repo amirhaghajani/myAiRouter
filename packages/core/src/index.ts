@@ -10,3 +10,4 @@ export * from "./providers";
 export * from "./pricing";
 export * from "./provider-models";
 export * from "./settings";
+export * from "./public-models";

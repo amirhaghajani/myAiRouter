@@ -14,6 +14,7 @@ import { modelsPage } from "../ui";
 
 const modelSchema = z.object({
   upstreamModelId: z.string().trim().min(1, "Model name is required"),
+  clientModelName: z.string().trim().min(1, "Client model name is required"),
   costIn: z.coerce.number().min(0, "Cost in must be >= 0"),
   costCache: z.coerce.number().min(0, "Cost cache must be >= 0"),
   costOut: z.coerce.number().min(0, "Cost out must be >= 0"),
@@ -33,6 +34,7 @@ function asBody(req: unknown): Record<string, unknown> {
 function toValues(data: z.infer<typeof modelSchema>) {
   return {
     upstreamModelId: data.upstreamModelId,
+    clientModelName: data.clientModelName,
     costIn: data.costIn.toFixed(6),
     costCache: data.costCache.toFixed(6),
     costOut: data.costOut.toFixed(6),
