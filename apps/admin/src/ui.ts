@@ -10,6 +10,15 @@ const styles = `
   .error { color:#fca5a5; font-size:13px; margin-top:8px; }
   .muted { color:#94a3b8; font-size:14px; }
   a { color:#93c5fd; }
+  table { width:100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid #334155; font-size:14px; vertical-align: middle; }
+  select { width:100%; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; }
+  dialog { border:1px solid #334155; border-radius:12px; background:#1e293b; color:#e2e8f0; max-width: 520px; width: 90%; }
+  dialog::backdrop { background: rgba(0,0,0,0.6); }
+  .inline { display:flex; align-items:center; gap:8px; margin: 8px 0 16px; }
+  .inline label { margin:0; }
+  .inline input { width:120px; margin:0; }
+  .inline button { margin:0; width:auto; }
 `;
 
 export function layout(title: string, body: string): string {
@@ -42,8 +51,304 @@ export function dashboardPage(user: { email: string; isAdmin: boolean }): string
     `<div class="card">
       <h1>Admin dashboard</h1>
       <p class="muted">Signed in as <strong>${user.email}</strong> (${user.isAdmin ? "admin" : "user"})</p>
-      <p class="muted">Providers, models, pricing and budgets will appear in the next steps.</p>
+      <p><a href="/providers">Providers →</a> · <a href="/models">Models →</a></p>
+      <p class="muted">Models, pricing and budgets will appear in the next steps.</p>
       <form method="post" action="/logout"><button type="submit">Log out</button></form>
     </div>`,
+  );
+}
+
+export type ProviderView = {
+  id: string;
+  name: string;
+  baseUrl: string;
+  budgetRemaining: string;
+  currency: string;
+  status: string;
+};
+
+export function providersListPage(items: ProviderView[]): string {
+  const rows = items.length
+    ? items
+        .map(
+          (p) => `<tr>
+            <td>${p.name}</td>
+            <td class="muted">${p.baseUrl}</td>
+            <td>${Number(p.budgetRemaining).toFixed(6)} ${p.currency}</td>
+            <td>${p.status}</td>
+            <td><a href="/providers/${p.id}/models">Models</a> · <a href="/providers/${p.id}/edit">Edit</a></td>
+            <td><form method="post" action="/providers/${p.id}/delete" onsubmit="return confirm('Delete provider?')"><button type="submit">Delete</button></form></td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="6" class="muted">No providers yet.</td></tr>`;
+
+  return layout(
+    "Providers",
+    `<div class="card">
+      <h1>Providers</h1>
+      <p><a href="/providers/new">+ New provider</a></p>
+      <table>
+        <thead><tr><th>Name</th><th>Base URL</th><th>Budget</th><th>Status</th><th></th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p><a href="/">← Dashboard</a></p>
+    </div>`,
+  );
+}
+
+export function providerFormPage(
+  provider: ProviderView | null,
+  error?: string,
+): string {
+  const p = provider;
+  return layout(
+    p ? "Edit provider" : "New provider",
+    `<div class="card">
+      <h1>${p ? "Edit provider" : "New provider"}</h1>
+      ${error ? `<div class="error">${error}</div>` : ""}
+      <form method="post" action="${p ? `/providers/${p.id}` : "/providers"}">
+        <label for="name">Name</label>
+        <input id="name" name="name" value="${p?.name ?? ""}" required>
+        <label for="baseUrl">Base URL</label>
+        <input id="baseUrl" name="baseUrl" value="${p?.baseUrl ?? ""}" placeholder="https://api.provider.com/v1" required>
+        <label for="apiKey">API token ${p ? "(leave blank to keep current)" : ""}</label>
+        <input id="apiKey" name="apiKey" type="password" autocomplete="new-password" ${p ? "" : "required"}>
+        <label for="budgetRemaining">Budget remaining</label>
+        <input id="budgetRemaining" name="budgetRemaining" type="number" step="0.000001" min="0" value="${p ? Number(p.budgetRemaining) : 0}" required>
+        <label for="currency">Currency</label>
+        <input id="currency" name="currency" value="${p?.currency ?? "USD"}" maxlength="3" required>
+        <label for="status">Status</label>
+        <select id="status" name="status">
+          <option value="active" ${p?.status === "active" ? "selected" : ""}>active</option>
+          <option value="disabled" ${p?.status === "disabled" ? "selected" : ""}>disabled</option>
+        </select>
+        <button type="submit">Save</button>
+      </form>
+      <p><a href="/providers">← Providers</a></p>
+    </div>`,
+  );
+}
+
+export type ProviderModelView = {
+  id: string;
+  upstreamModelId: string;
+  costIn: string;
+  costCache: string;
+  costOut: string;
+  priority: number;
+  enabled: boolean;
+  status: string;
+};
+
+export function providerModelsListPage(
+  provider: { id: string; name: string },
+  items: ProviderModelView[],
+): string {
+  const rows = items.length
+    ? items
+        .map(
+          (m) => `<tr>
+            <td>${m.upstreamModelId}</td>
+            <td>${Number(m.costIn).toFixed(4)}</td>
+            <td>${Number(m.costCache).toFixed(4)}</td>
+            <td>${Number(m.costOut).toFixed(4)}</td>
+            <td>${m.priority}</td>
+            <td>${m.enabled ? "yes" : "no"}</td>
+            <td><a href="/providers/${provider.id}/models/${m.id}/edit">Edit</a></td>
+            <td><form method="post" action="/providers/${provider.id}/models/${m.id}/delete" onsubmit="return confirm('Delete model?')"><button type="submit">Delete</button></form></td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="8" class="muted">No models yet.</td></tr>`;
+
+  return layout(
+    "Provider models",
+    `<div class="card">
+      <h1>Models · ${provider.name}</h1>
+      <p class="muted">Costs are per 1M tokens.</p>
+      <p><a href="/providers/${provider.id}/models/new">+ New model</a></p>
+      <table>
+        <thead><tr><th>Upstream model id</th><th>In</th><th>Cache</th><th>Out</th><th>Priority</th><th>Enabled</th><th></th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p><a href="/providers">← Providers</a></p>
+    </div>`,
+  );
+}
+
+export function providerModelFormPage(
+  provider: { id: string; name: string },
+  model: ProviderModelView | null,
+  error?: string,
+): string {
+  const m = model;
+  return layout(
+    m ? "Edit model" : "New model",
+    `<div class="card">
+      <h1>${m ? "Edit model" : "New model"} · ${provider.name}</h1>
+      ${error ? `<div class="error">${error}</div>` : ""}
+      <form method="post" action="${m ? `/providers/${provider.id}/models/${m.id}` : `/providers/${provider.id}/models`}">
+        <label for="upstreamModelId">Upstream model id</label>
+        <input id="upstreamModelId" name="upstreamModelId" value="${m?.upstreamModelId ?? ""}" placeholder="deepseek-v4.1-flash" required>
+        <label for="costIn">Cost in (per 1M tokens)</label>
+        <input id="costIn" name="costIn" type="number" step="0.000001" min="0" value="${m ? Number(m.costIn) : 0}" required>
+        <label for="costCache">Cost cache (per 1M tokens)</label>
+        <input id="costCache" name="costCache" type="number" step="0.000001" min="0" value="${m ? Number(m.costCache) : 0}" required>
+        <label for="costOut">Cost out (per 1M tokens)</label>
+        <input id="costOut" name="costOut" type="number" step="0.000001" min="0" value="${m ? Number(m.costOut) : 0}" required>
+        <label for="priority">Priority (lower = preferred)</label>
+        <input id="priority" name="priority" type="number" step="1" value="${m?.priority ?? 100}" required>
+        <label for="enabled">Enabled</label>
+        <select id="enabled" name="enabled">
+          <option value="true" ${m?.enabled !== false ? "selected" : ""}>true</option>
+          <option value="false" ${m?.enabled === false ? "selected" : ""}>false</option>
+        </select>
+        <label for="status">Status</label>
+        <select id="status" name="status">
+          <option value="active" ${m?.status === "active" ? "selected" : ""}>active</option>
+          <option value="disabled" ${m?.status === "disabled" ? "selected" : ""}>disabled</option>
+        </select>
+        <button type="submit">Save</button>
+      </form>
+      <p><a href="/providers/${provider.id}/models">← Models</a></p>
+    </div>`,
+  );
+}
+
+export type ModelRow = {
+  id: string;
+  providerId: string;
+  providerName: string;
+  upstreamModelId: string;
+  costIn: string;
+  costCache: string;
+  costOut: string;
+  priority: number;
+  enabled: boolean;
+  status: string;
+};
+
+export function modelsPage(
+  providerOptions: { id: string; name: string }[],
+  items: ModelRow[],
+  profitPercent: number,
+): string {
+  const client = (cost: string) => (Number(cost) * (1 + profitPercent / 100)).toFixed(4);
+  const rows = items.length
+    ? items
+        .map(
+          (m) => `<tr>
+            <td>${m.upstreamModelId}</td>
+            <td class="muted">${m.providerName}</td>
+            <td>${Number(m.costIn).toFixed(4)}</td>
+            <td>${client(m.costIn)}</td>
+            <td>${Number(m.costCache).toFixed(4)}</td>
+            <td>${client(m.costCache)}</td>
+            <td>${Number(m.costOut).toFixed(4)}</td>
+            <td>${client(m.costOut)}</td>
+            <td>${m.priority}</td>
+            <td>${m.enabled ? "yes" : "no"}</td>
+            <td>${m.status}</td>
+            <td>
+              <button type="button" onclick="openEdit(this)"
+                data-id="${m.id}" data-model="${m.upstreamModelId}" data-provider="${m.providerName}"
+                data-in="${Number(m.costIn)}" data-cache="${Number(m.costCache)}" data-out="${Number(m.costOut)}"
+                data-priority="${m.priority}" data-enabled="${m.enabled}" data-status="${m.status}">Edit</button>
+              <form method="post" action="/models/${m.id}/delete" onsubmit="return confirm('Delete model?')"><button type="submit">Delete</button></form>
+            </td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="12" class="muted">No models yet.</td></tr>`;
+
+  const options = providerOptions
+    .map((p) => `<option value="${p.id}">${p.name}</option>`)
+    .join("");
+
+  return layout(
+    "Models",
+    `<div class="card">
+      <h1>Models</h1>
+      <form method="post" action="/settings/profit" class="inline">
+        <label for="profitPercent">Profit %</label>
+        <input id="profitPercent" name="profitPercent" type="number" step="0.01" min="0" value="${profitPercent}" required>
+        <button type="submit">Save profit</button>
+      </form>
+      <p><button type="button" onclick="openCreate()">+ New model</button></p>
+      <table>
+        <thead><tr><th>Model</th><th>Provider</th><th>In</th><th>Client In</th><th>Cache</th><th>Client Cache</th><th>Out</th><th>Client Out</th><th>Priority</th><th>Enabled</th><th>Status</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p class="muted">Client prices = real cost × (1 + profit%). Costs are per 1M tokens. To edit providers, go to <a href="/providers">Providers</a>.</p>
+      <p><a href="/">← Dashboard</a></p>
+    </div>
+
+    <dialog id="modelDialog">
+      <form method="post" id="modelForm" action="/models">
+        <h2 id="modelDialogTitle">New model</h2>
+        <label for="f_model">Model name</label>
+        <input id="f_model" name="upstreamModelId" required>
+        <label for="f_provider">Provider</label>
+        <select id="f_provider" name="providerId" required>${options}</select>
+        <label for="f_in">Cost in (per 1M)</label>
+        <input id="f_in" name="costIn" type="number" step="0.000001" min="0" value="0" required>
+        <label for="f_cache">Cost cache (per 1M)</label>
+        <input id="f_cache" name="costCache" type="number" step="0.000001" min="0" value="0" required>
+        <label for="f_out">Cost out (per 1M)</label>
+        <input id="f_out" name="costOut" type="number" step="0.000001" min="0" value="0" required>
+        <label for="f_priority">Priority</label>
+        <input id="f_priority" name="priority" type="number" step="1" value="100" required>
+        <label for="f_enabled">Enabled</label>
+        <select id="f_enabled" name="enabled">
+          <option value="true">true</option>
+          <option value="false">false</option>
+        </select>
+        <label for="f_status">Status</label>
+        <select id="f_status" name="status">
+          <option value="active">active</option>
+          <option value="disabled">disabled</option>
+        </select>
+        <p>
+          <button type="submit">Save</button>
+          <button type="button" onclick="document.getElementById('modelDialog').close()">Cancel</button>
+        </p>
+      </form>
+    </dialog>
+
+    <script>
+      const dlg = document.getElementById('modelDialog');
+      const form = document.getElementById('modelForm');
+      const title = document.getElementById('modelDialogTitle');
+      const provider = document.getElementById('f_provider');
+      function openCreate() {
+        form.action = '/models';
+        title.textContent = 'New model';
+        document.getElementById('f_model').value = '';
+        document.getElementById('f_in').value = '0';
+        document.getElementById('f_cache').value = '0';
+        document.getElementById('f_out').value = '0';
+        document.getElementById('f_priority').value = '100';
+        document.getElementById('f_enabled').value = 'true';
+        document.getElementById('f_status').value = 'active';
+        provider.disabled = false;
+        provider.required = true;
+        dlg.showModal();
+      }
+      function openEdit(btn) {
+        form.action = '/models/' + btn.dataset.id;
+        title.textContent = 'Edit model';
+        document.getElementById('f_model').value = btn.dataset.model;
+        document.getElementById('f_in').value = btn.dataset.in;
+        document.getElementById('f_cache').value = btn.dataset.cache;
+        document.getElementById('f_out').value = btn.dataset.out;
+        document.getElementById('f_priority').value = btn.dataset.priority;
+        document.getElementById('f_enabled').value = btn.dataset.enabled;
+        document.getElementById('f_status').value = btn.dataset.status;
+        provider.disabled = true;
+        provider.required = false;
+        dlg.showModal();
+      }
+    </script>`,
   );
 }

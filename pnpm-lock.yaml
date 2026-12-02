@@ -44,6 +44,10 @@ importers:
       zod:
         specifier: ^3.24.1
         version: 3.25.76
+    devDependencies:
+      dotenv:
+        specifier: ^16.4.7
+        version: 16.6.1
 
   apps/user:
     dependencies:
@@ -68,6 +72,10 @@ importers:
       zod:
         specifier: ^3.24.1
         version: 3.25.76
+    devDependencies:
+      dotenv:
+        specifier: ^16.4.7
+        version: 16.6.1
 
   packages/core:
     dependencies:

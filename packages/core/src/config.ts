@@ -26,7 +26,9 @@ loadDotEnv();
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  TEST_DATABASE_URL: z.string().optional(),
   JWT_SECRET: z.string().min(8, "JWT_SECRET must be at least 8 chars"),
+  ENCRYPTION_KEY: z.string().min(16, "ENCRYPTION_KEY must be at least 16 chars"),
   ADMIN_PORT: z.coerce.number().int().positive().default(3001),
   USER_PORT: z.coerce.number().int().positive().default(3002),
 });

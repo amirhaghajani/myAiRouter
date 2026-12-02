@@ -11,11 +11,17 @@
     "./auth": "./src/auth.ts",
     "./users": "./src/users.ts",
     "./keys": "./src/keys.ts",
-    "./ensure-db": "./src/ensure-db.ts"
+    "./ensure-db": "./src/ensure-db.ts",
+    "./crypto": "./src/crypto.ts",
+    "./providers": "./src/providers.ts",
+    "./pricing": "./src/pricing.ts",
+    "./provider-models": "./src/provider-models.ts",
+    "./settings": "./src/settings.ts"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "bootstrap": "tsx src/bootstrap.ts",
+    "test:db": "tsx src/test-db.ts",
     "migrate": "tsx src/bootstrap.ts && drizzle-kit push",
     "seed": "tsx src/seed.ts",
     "test": "vitest run"

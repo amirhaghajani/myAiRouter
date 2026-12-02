@@ -1,4 +1,4 @@
-import { boolean, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -22,5 +22,74 @@ export const apiKeys = pgTable("api_keys", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const providers = pgTable("providers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull().unique(),
+  baseUrl: text("base_url").notNull(),
+  apiKeyEnc: text("api_key_enc").notNull(),
+  budgetRemaining: numeric("budget_remaining", { precision: 16, scale: 6 })
+    .notNull()
+    .default("0"),
+  currency: text("currency").notNull().default("USD"),
+  status: text("status").notNull().default("active"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const providerModels = pgTable(
+  "provider_models",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    providerId: uuid("provider_id")
+      .notNull()
+      .references(() => providers.id, { onDelete: "cascade" }),
+    upstreamModelId: text("upstream_model_id").notNull(),
+    costIn: numeric("cost_in", { precision: 16, scale: 6 }).notNull().default("0"),
+    costCache: numeric("cost_cache", { precision: 16, scale: 6 }).notNull().default("0"),
+    costOut: numeric("cost_out", { precision: 16, scale: 6 }).notNull().default("0"),
+    priority: integer("priority").notNull().default(100),
+    enabled: boolean("enabled").notNull().default(true),
+    status: text("status").notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    providerModelUnique: uniqueIndex("provider_model_unique").on(
+      table.providerId,
+      table.upstreamModelId,
+    ),
+  }),
+);
+
 export type User = typeof users.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;
+export type Provider = typeof providers.$inferSelect;
+export type ProviderModel = typeof providerModels.$inferSelect;
+
+export const providerModelCostHistory = pgTable("provider_model_cost_history", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  providerModelId: uuid("provider_model_id")
+    .notNull()
+    .references(() => providerModels.id, { onDelete: "cascade" }),
+  costIn: numeric("cost_in", { precision: 16, scale: 6 }).notNull(),
+  costCache: numeric("cost_cache", { precision: 16, scale: 6 }).notNull(),
+  costOut: numeric("cost_out", { precision: 16, scale: 6 }).notNull(),
+  effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type ProviderModelCostHistory = typeof providerModelCostHistory.$inferSelect;
+
+export const pricingSettings = pgTable("pricing_settings", {
+  id: integer("id").primaryKey(),
+  profitPercent: numeric("profit_percent", { precision: 8, scale: 4 }).notNull().default("0"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const profitHistory = pgTable("profit_history", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  profitPercent: numeric("profit_percent", { precision: 8, scale: 4 }).notNull(),
+  effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type PricingSettings = typeof pricingSettings.$inferSelect;
+export type ProfitHistory = typeof profitHistory.$inferSelect;
