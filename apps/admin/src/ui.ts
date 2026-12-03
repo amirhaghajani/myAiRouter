@@ -514,6 +514,7 @@ export type AdminUsageRow = {
   upstreamModelId: string | null;
   providerName: string | null;
   surface: string;
+  apiKeyName: string | null;
   status: string;
   promptTokens: number;
   completionTokens: number;

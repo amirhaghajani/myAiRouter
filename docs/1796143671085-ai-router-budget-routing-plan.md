@@ -166,14 +166,10 @@ request with correct `actual_sell`; dashboard total spent equals sum of usage tr
 reload to confirm history persists; dashboard shows the consumed amount.
 **Gate:** reply `step 7 was good`.
 
-## Step 8 — Streaming + failover cutoff + store-then-replay
-**Goal:** token streaming with correct retry behavior and no double charge (upgrades the chat UX).
-**Build:** SSE passthrough; persist full answer; duplicate while running → `pending`; once finished →
-replay; failover only before first token; stale-`pending` sweeper refunds holds.
-**Tests:** stream success; duplicate mid-stream → pending then replay; error after first token → no
-failover + settle; sweeper refunds stale pending.
-**You verify:** stream a chat, cut network mid-stream, retry same key; stored answer replays; charged once.
-**Gate:** reply `step 8 was good`.
+## Step 8 — Streaming + failover cutoff + store-then-replay (DONE in Step 7)
+**Status:** implemented and tested as part of Step 7 (streaming chat + `/v1/chat/completions` stream).
+SSE passthrough, stored raw replay, failover only before first token, stale-pending sweeper.
+**Gate:** covered by `step 7 was good`.
 
 ## Step 9 — User: self-service API keys + "Use in Kilo"
 **Goal:** user creates/lists/revokes API keys and can copy a ready-to-use client config; admin can override.

@@ -8,6 +8,7 @@ import { registerAuthRoutes } from "./routes/auth";
 import { registerCatalogRoutes } from "./routes/catalog";
 import { registerCompletionRoutes } from "./routes/completions";
 import { registerChatRoutes } from "./routes/chat";
+import { registerKeyRoutes } from "./routes/keys";
 import { registerPageRoutes } from "./routes/pages";
 
 export async function buildApp() {
@@ -29,6 +30,7 @@ export async function buildApp() {
   await app.register(registerCatalogRoutes);
   await app.register(registerCompletionRoutes);
   await app.register(registerChatRoutes);
+  await app.register(registerKeyRoutes);
 
   return app;
 }

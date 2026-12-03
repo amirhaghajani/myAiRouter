@@ -14,7 +14,7 @@ import {
   listRoutableProviderModels,
 } from "./provider-models";
 import { computeSellRates } from "./public-models";
-import { providerModels, providers, requests, users } from "./schema";
+import { apiKeys, providerModels, providers, requests, users } from "./schema";
 import { getPricingSettings } from "./settings";
 import type { CompletionRequest } from "./upstream";
 import { callUpstream, openUpstreamStream, parseUsage } from "./upstream";
@@ -38,6 +38,7 @@ export async function handleCompletion(
   body: CompletionRequest,
   idempotencyKey: string | null,
   surface: string,
+  apiKeyId?: string | null,
 ): Promise<CompletionResult> {
   const clientModelName = body.model.trim();
 
@@ -100,6 +101,7 @@ export async function handleCompletion(
       .insert(requests)
       .values({
         userId,
+        apiKeyId: apiKeyId ?? null,
         idempotencyKey: idempotencyKey ?? null,
         surface,
         clientModelName,
@@ -217,6 +219,7 @@ export type UserRequestSummary = {
   completionTokens: number;
   cachedTokens: number;
   actualSell: string;
+  apiKeyName: string | null;
   createdAt: Date;
 };
 
@@ -230,9 +233,11 @@ export async function listUserRequests(userId: string): Promise<UserRequestSumma
       completionTokens: requests.completionTokens,
       cachedTokens: requests.cachedTokens,
       actualSell: requests.actualSell,
+      apiKeyName: apiKeys.name,
       createdAt: requests.createdAt,
     })
     .from(requests)
+    .leftJoin(apiKeys, eq(requests.apiKeyId, apiKeys.id))
     .where(eq(requests.userId, userId))
     .orderBy(desc(requests.createdAt));
 }
@@ -244,6 +249,7 @@ export type AdminRequestRow = {
   upstreamModelId: string | null;
   providerName: string | null;
   surface: string;
+  apiKeyName: string | null;
   status: string;
   promptTokens: number;
   completionTokens: number;
@@ -265,6 +271,7 @@ export async function listAllRequestsWithDetails(): Promise<AdminRequestRow[]> {
       upstreamModelId: providerModels.upstreamModelId,
       providerName: providers.name,
       surface: requests.surface,
+      apiKeyName: apiKeys.name,
       status: requests.status,
       promptTokens: requests.promptTokens,
       completionTokens: requests.completionTokens,
@@ -280,6 +287,7 @@ export async function listAllRequestsWithDetails(): Promise<AdminRequestRow[]> {
     .leftJoin(users, eq(requests.userId, users.id))
     .leftJoin(providerModels, eq(requests.providerModelId, providerModels.id))
     .leftJoin(providers, eq(providerModels.providerId, providers.id))
+    .leftJoin(apiKeys, eq(requests.apiKeyId, apiKeys.id))
     .orderBy(desc(requests.createdAt));
 }
 
@@ -331,6 +339,7 @@ export async function handleStreamingCompletion(
   body: CompletionRequest,
   idempotencyKey: string | null,
   surface: string,
+  apiKeyId: string | null,
   sink: StreamSink,
   onComplete?: (requestId: string) => Promise<void>,
 ): Promise<StreamResult> {
@@ -387,6 +396,7 @@ export async function handleStreamingCompletion(
       .insert(requests)
       .values({
         userId,
+        apiKeyId: apiKeyId ?? null,
         idempotencyKey: idempotencyKey ?? null,
         surface,
         stream: true,

@@ -15,6 +15,7 @@ export async function requireApiKey(req: FastifyRequest, reply: FastifyReply) {
     return;
   }
   req.user = { sub: key.userId, email: "", isAdmin: false };
+  (req as unknown as { apiKeyId: string }).apiKeyId = key.id;
 }
 
 export async function registerCompletionRoutes(app: FastifyInstance) {
@@ -35,6 +36,7 @@ export async function registerCompletionRoutes(app: FastifyInstance) {
         body,
         idempotencyKey,
         "api",
+        (req as unknown as { apiKeyId: string }).apiKeyId,
         reply.raw as unknown as import("@ai-router/core/completion").StreamSink,
       );
       if (result.kind === "error") {
@@ -49,7 +51,13 @@ export async function registerCompletionRoutes(app: FastifyInstance) {
       return;
     }
 
-    const result = await handleCompletion(req.user.sub, body, idempotencyKey, "api");
+    const result = await handleCompletion(
+      req.user.sub,
+      body,
+      idempotencyKey,
+      "api",
+      (req as unknown as { apiKeyId: string }).apiKeyId,
+    );
 
     if (result.kind === "ok" || result.kind === "replay") {
       reply

@@ -19,6 +19,7 @@ export const apiKeys = pgTable("api_keys", {
     .references(() => users.id, { onDelete: "cascade" }),
   keyPrefix: text("key_prefix").notNull(),
   keyHash: text("key_hash").notNull(),
+  name: text("name").notNull().default(""),
   revoked: boolean("revoked").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -160,6 +161,7 @@ export const requests = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    apiKeyId: uuid("api_key_id").references(() => apiKeys.id, { onDelete: "set null" }),
     idempotencyKey: text("idempotency_key"),
     fingerprint: text("fingerprint"),
     surface: text("surface").notNull(),

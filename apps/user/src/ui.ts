@@ -61,6 +61,7 @@ export type UsageRow = {
   completionTokens: number;
   cachedTokens: number;
   actualSell: string;
+  apiKeyName: string | null;
   createdAt: Date;
 };
 
@@ -106,6 +107,7 @@ export function dashboardPage(user: {
         .map(
           (u) => `<tr>
             <td>${u.clientModelName}</td>
+            <td>${u.apiKeyName || "گفتگو"}</td>
             <td>${u.promptTokens}</td>
             <td>${u.completionTokens}</td>
             <td>${u.cachedTokens}</td>
@@ -115,7 +117,7 @@ export function dashboardPage(user: {
           </tr>`,
         )
         .join("")
-    : `<tr><td colspan="7" class="muted">درخواستی وجود ندارد.</td></tr>`;
+    : `<tr><td colspan="8" class="muted">درخواستی وجود ندارد.</td></tr>`;
 
   return layout(
     "داشبورد",
@@ -125,7 +127,7 @@ export function dashboardPage(user: {
       <p class="muted">موجودی قابل استفاده</p>
       <div class="balance">${Number(user.balance).toFixed(6)}</div>
       <p class="muted">مجموع شارژ شده: ${Number(user.totalGranted).toFixed(6)} · مجموع مصرف شده: ${Number(user.totalSpent).toFixed(6)}</p>
-      <p><a href="/chat">گفتگو ←</a> · <a href="/models">مدل‌های موجود ←</a></p>
+      <p><a href="/chat">گفتگو ←</a> · <a href="/keys">کلیدهای API ←</a> · <a href="/models">مدل‌های موجود ←</a></p>
       <form method="post" action="/logout"><button type="submit">خروج</button></form>
     </div>
 
@@ -143,7 +145,7 @@ export function dashboardPage(user: {
       <h2>مصرف</h2>
       <div class="table-wrap">
       <table>
-        <thead><tr><th>مدل</th><th>توکن ورودی</th><th>توکن خروجی</th><th>کش‌شده</th><th>هزینه</th><th>وضعیت</th><th>زمان</th></tr></thead>
+        <thead><tr><th>مدل</th><th>کلید</th><th>توکن ورودی</th><th>توکن خروجی</th><th>کش‌شده</th><th>هزینه</th><th>وضعیت</th><th>زمان</th></tr></thead>
         <tbody>${usageRows}</tbody>
       </table>
       </div>
@@ -315,6 +317,98 @@ export function chatPage(models: string[]): string {
         }
       });
       loadConvs();
+    </script>`,
+    true,
+  );
+}
+
+export type KeyRow = {
+  id: string;
+  keyPrefix: string;
+  name: string;
+  revoked: boolean;
+  createdAt: Date;
+};
+
+export function keysPage(
+  keys: KeyRow[],
+  models: string[],
+  baseUrl: string,
+): string {
+  const rows = keys.length
+    ? keys
+        .map(
+          (k) => `<tr>
+            <td>${k.name || "بدون نام"}</td>
+            <td>${k.keyPrefix}…</td>
+            <td>${k.revoked ? "لغو شده" : "فعال"}</td>
+            <td class="muted"><time data-iso="${k.createdAt.toISOString()}">${k.createdAt.toISOString()}</time></td>
+            <td>${k.revoked ? "" : `<button type="button" onclick="revoke('${k.id}')">لغو</button>`}</td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="5" class="muted">کلیدی وجود ندارد.</td></tr>`;
+
+  const options = models.map((m) => `<option value="${m}">${m}</option>`).join("");
+
+  return layout(
+    "کلیدها",
+    `<p><a href="/">← بازگشت به داشبورد</a></p>
+    <div class="card">
+      <h1>کلیدهای API</h1>
+      <button type="button" onclick="create()">ساخت کلید جدید</button>
+      <div id="newKey"></div>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>نام</th><th>کلید</th><th>وضعیت</th><th>زمان</th><th></th></tr></thead>
+        <tbody id="keyRows">${rows}</tbody>
+      </table>
+      </div>
+      <p><a href="/">← داشبورد</a></p>
+    </div>
+
+    <div class="card">
+      <h2>استفاده در Kilo</h2>
+      <p class="muted">آدرس پایه، کلید و نام مدل را در Kilo وارد کنید.</p>
+      <label for="base">Base URL</label>
+      <input id="base" value="${baseUrl}" readonly>
+      <button type="button" onclick="copy($('base').value)">کپی آدرس</button>
+      <label for="model">Model</label>
+      <select id="model">${options}</select>
+      <button type="button" onclick="copy($('model').value)">کپی نام مدل</button>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      function copy(text) {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(text).then(function () { alert("کپی شد"); }, function () { alert("کپی نشد"); });
+        } else {
+          alert(text);
+        }
+      }
+      function keyRow(k) {
+        return '<tr><td>' + (k.name || "بدون نام") + '</td><td>' + k.keyPrefix + '…</td><td>' + (k.revoked ? "لغو شده" : "فعال") + '</td><td class="muted"><time data-iso="' + k.createdAt + '">' + k.createdAt + '</time></td><td>' + (k.revoked ? "" : '<button type="button" onclick="revoke(\\'' + k.id + '\\')">لغو</button>') + "</td></tr>";
+      }
+      async function loadKeys() {
+        const res = await fetch("/api/keys");
+        const keys = await res.json();
+        $("keyRows").innerHTML = keys.map(keyRow).join("");
+        document.querySelectorAll("time[data-iso]").forEach(function (el) { el.textContent = new Date(el.dataset.iso).toLocaleString("fa-IR"); });
+      }
+      async function create() {
+        const name = prompt("نام کلید:", "");
+        if (!name || !name.trim()) return;
+        const res = await fetch("/api/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name.trim() }) });
+        const data = await res.json();
+        $("newKey").innerHTML = '<p>کلید جدید (فقط یک بار نمایش می‌شود):</p><input id="rawKey" value="' + data.raw + '" readonly><button type="button" onclick="copy(this.previousElementSibling.value)">کپی کلید</button>';
+        await loadKeys();
+      }
+      async function revoke(id) {
+        await fetch("/api/keys/" + id + "/revoke", { method: "POST" });
+        await loadKeys();
+      }
+      loadKeys();
     </script>`,
     true,
   );

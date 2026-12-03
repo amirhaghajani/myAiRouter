@@ -111,6 +111,7 @@ export async function registerChatRoutes(app: FastifyInstance) {
         { model: conv.conversation.clientModelName, messages: history, stream: true },
         fingerprint,
         "chat",
+        null,
         reply.raw as unknown as import("@ai-router/core/completion").StreamSink,
         async (requestId) => {
           const usage = await getRequestUsage(req.user.sub, requestId);
