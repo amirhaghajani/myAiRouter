@@ -88,7 +88,8 @@ describe("admin usages page", () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain(USER_EMAIL);
     expect(res.body).toContain(providerName);
-    expect(res.body).toContain("usage-client");
+    expect(res.body).toContain("usage-model");
+    expect(res.body).toContain("API");
     expect(res.body).toContain("2000 ms");
     expect(res.body).toContain("500 ms");
     expect(res.body).toContain("0.000600");

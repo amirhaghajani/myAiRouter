@@ -20,7 +20,8 @@
     "./public-models": "./src/public-models.ts",
     "./accounting": "./src/accounting.ts",
     "./upstream": "./src/upstream.ts",
-    "./completion": "./src/completion.ts"
+    "./completion": "./src/completion.ts",
+    "./chat": "./src/chat.ts"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",

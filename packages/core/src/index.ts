@@ -14,3 +14,4 @@ export * from "./public-models";
 export * from "./accounting";
 export * from "./upstream";
 export * from "./completion";
+export * from "./chat";

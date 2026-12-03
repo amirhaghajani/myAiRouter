@@ -42,18 +42,40 @@ export async function listCreditTransactions(userId: string) {
 export async function getWalletSummary(userId: string) {
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   const txs = await listCreditTransactions(userId);
-  const totalGranted = txs
-    .filter((t) => t.kind === "topup" || t.kind === "test_budget")
-    .reduce((acc, t) => acc + n(t.amount), 0);
-  const totalSpent = txs
-    .filter((t) => t.kind === "usage")
-    .reduce((acc, t) => acc + Math.abs(n(t.amount)), 0);
+  const visible = txs.filter((t) => t.kind === "topup" || t.kind === "test_budget");
+  const totalGranted = visible.reduce((acc, t) => acc + n(t.amount), 0);
   return {
     balance: user?.creditBalance ?? "0",
     totalGranted: s(totalGranted),
-    totalSpent: s(totalSpent),
-    transactions: txs,
+    totalSpent: "0",
+    transactions: visible,
   };
+}
+
+export type AdminCreditTransaction = {
+  id: string;
+  userEmail: string;
+  kind: string;
+  amount: string;
+  balanceAfter: string;
+  note: string | null;
+  createdAt: Date;
+};
+
+export async function listAllCreditTransactions(): Promise<AdminCreditTransaction[]> {
+  return db
+    .select({
+      id: creditTransactions.id,
+      userEmail: users.email,
+      kind: creditTransactions.kind,
+      amount: creditTransactions.amount,
+      balanceAfter: creditTransactions.balanceAfter,
+      note: creditTransactions.note,
+      createdAt: creditTransactions.createdAt,
+    })
+    .from(creditTransactions)
+    .innerJoin(users, eq(creditTransactions.userId, users.id))
+    .orderBy(desc(creditTransactions.createdAt));
 }
 
 export async function reserveUserCredit(userId: string, amount: string) {

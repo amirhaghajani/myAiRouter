@@ -27,7 +27,9 @@ export function layout(title: string, body: string, wide = false): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Admin</title><style>${styles}</style></head>
-<body><div class="wrap${wide ? " wide" : ""}">${body}</div></body></html>`;
+<body><div class="wrap${wide ? " wide" : ""}">${body}</div>
+<script>document.querySelectorAll('time[data-iso]').forEach(function(el){el.textContent=new Date(el.dataset.iso).toLocaleString();});</script>
+</body></html>`;
 }
 
 export function loginPage(error: boolean): string {
@@ -53,7 +55,7 @@ export function dashboardPage(user: { email: string; isAdmin: boolean }): string
     `<div class="card">
       <h1>Admin dashboard</h1>
       <p class="muted">Signed in as <strong>${user.email}</strong> (${user.isAdmin ? "admin" : "user"})</p>
-      <p><a href="/providers">Providers →</a> · <a href="/models">Models →</a> · <a href="/users">Users →</a> · <a href="/usages">Usages →</a></p>
+      <p><a href="/providers">Providers →</a> · <a href="/models">Models →</a> · <a href="/users">Users →</a> · <a href="/usages">Usages →</a> · <a href="/transactions">Transactions →</a></p>
       <p class="muted">Models, pricing and budgets will appear in the next steps.</p>
       <form method="post" action="/logout"><button type="submit">Log out</button></form>
     </div>`,
@@ -509,7 +511,9 @@ export type AdminUsageRow = {
   id: string;
   userEmail: string | null;
   clientModelName: string;
+  upstreamModelId: string | null;
   providerName: string | null;
+  surface: string;
   status: string;
   promptTokens: number;
   completionTokens: number;
@@ -531,7 +535,8 @@ export function usagesPage(items: AdminUsageRow[]): string {
         .map(
           (r) => `<tr>
             <td>${r.userEmail ?? ""}</td>
-            <td>${r.clientModelName}</td>
+            <td>${r.upstreamModelId ?? r.clientModelName}</td>
+            <td>${r.surface === "chat" ? "Chat" : "API"}</td>
             <td>${r.promptTokens}</td>
             <td>${r.completionTokens}</td>
             <td>${r.cachedTokens}</td>
@@ -546,7 +551,7 @@ export function usagesPage(items: AdminUsageRow[]): string {
           </tr>`,
         )
         .join("")
-    : `<tr><td colspan="13" class="muted">No requests yet.</td></tr>`;
+    : `<tr><td colspan="14" class="muted">No requests yet.</td></tr>`;
 
   return layout(
     "Usages",
@@ -554,7 +559,49 @@ export function usagesPage(items: AdminUsageRow[]): string {
       <h1>Usages</h1>
       <div class="table-wrap">
       <table>
-        <thead><tr><th>User</th><th>Model</th><th>In</th><th>Out</th><th>Cached</th><th>Cost</th><th>Profit</th><th>Status</th><th>Received</th><th>Sent to provider</th><th>Provider</th><th>Provider duration</th><th>Send-to-user duration</th></tr></thead>
+        <thead><tr><th>User</th><th>Model</th><th>Source</th><th>In</th><th>Out</th><th>Cached</th><th>Cost</th><th>Profit</th><th>Status</th><th>Received</th><th>Sent to provider</th><th>Provider</th><th>Provider duration</th><th>Send-to-user duration</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      </div>
+      <p><a href="/">← Dashboard</a></p>
+    </div>`,
+    true,
+  );
+}
+
+export type AdminTxRow = {
+  id: string;
+  userEmail: string;
+  kind: string;
+  amount: string;
+  balanceAfter: string;
+  note: string | null;
+  createdAt: Date;
+};
+
+export function transactionsPage(items: AdminTxRow[]): string {
+  const rows = items.length
+    ? items
+        .map(
+          (t) => `<tr>
+            <td>${t.userEmail}</td>
+            <td>${t.kind}</td>
+            <td>${Number(t.amount).toFixed(6)}</td>
+            <td>${Number(t.balanceAfter).toFixed(6)}</td>
+            <td class="muted">${t.note ?? ""}</td>
+            <td class="muted"><time data-iso="${t.createdAt.toISOString()}">${t.createdAt.toISOString()}</time></td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="6" class="muted">No transactions yet.</td></tr>`;
+
+  return layout(
+    "Transactions",
+    `<div class="card">
+      <h1>Transactions</h1>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>User</th><th>Type</th><th>Amount</th><th>Balance after</th><th>Note</th><th>Time</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>

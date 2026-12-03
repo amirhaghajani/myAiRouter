@@ -50,3 +50,33 @@ export async function callUpstream(
   }
   return JSON.parse(text) as unknown;
 }
+
+export async function openUpstreamStream(
+  provider: RoutableProviderModel,
+  body: CompletionRequest,
+): Promise<ReadableStream<Uint8Array>> {
+  const base = provider.baseUrl.replace(/\/+$/, "");
+  const url = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${decryptSecret(provider.apiKeyEnc)}`,
+      "content-type": "application/json",
+      accept: "text/event-stream",
+    },
+    body: JSON.stringify({
+      ...body,
+      model: provider.upstreamModelId,
+      stream: true,
+      stream_options: { include_usage: true },
+    }),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`upstream ${res.status}: ${text.slice(0, 500)}`);
+  }
+  if (!res.body) throw new Error("upstream returned no stream");
+  return res.body;
+}

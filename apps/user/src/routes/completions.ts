@@ -1,4 +1,4 @@
-import { handleCompletion } from "@ai-router/core/completion";
+import { handleCompletion, handleStreamingCompletion } from "@ai-router/core/completion";
 import { findUserByApiKey } from "@ai-router/core/keys";
 import type { CompletionRequest } from "@ai-router/core/upstream";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -27,6 +27,27 @@ export async function registerCompletionRoutes(app: FastifyInstance) {
 
     const key = req.headers["idempotency-key"];
     const idempotencyKey = typeof key === "string" && key.trim() ? key.trim() : null;
+
+    if (body.stream === true) {
+      reply.hijack();
+      const result = await handleStreamingCompletion(
+        req.user.sub,
+        body,
+        idempotencyKey,
+        "api",
+        reply.raw as unknown as import("@ai-router/core/completion").StreamSink,
+      );
+      if (result.kind === "error") {
+        reply.raw.writeHead(result.status, { "content-type": "application/json" });
+        reply.raw.end(JSON.stringify({ error: result.error }));
+        return;
+      }
+      if (result.kind === "pending") {
+        reply.raw.writeHead(202, { "content-type": "application/json" });
+        reply.raw.end(JSON.stringify({ status: "pending" }));
+      }
+      return;
+    }
 
     const result = await handleCompletion(req.user.sub, body, idempotencyKey, "api");
 

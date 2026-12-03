@@ -21,7 +21,7 @@ describe("user auth", () => {
     const app = await buildApp();
     const res = await app.inject({ method: "GET", url: "/login" });
     expect(res.statusCode).toBe(200);
-    expect(res.body).toContain("Log in");
+    expect(res.body).toContain("ورود");
     await app.close();
   });
 
@@ -72,7 +72,7 @@ describe("user auth", () => {
       headers: { cookie: `token=${cookie.value}` },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.body).toContain("Dashboard");
+    expect(res.body).toContain("داشبورد");
     expect(res.body).toContain("0");
     await app.close();
   });

@@ -19,12 +19,16 @@ export async function registerPageRoutes(app: FastifyInstance) {
     }
     const summary = await getWalletSummary(req.user.sub);
     const usage = await listUserRequests(req.user.sub);
+    const totalSpent = usage
+      .filter((u) => u.status === "completed")
+      .reduce((acc, u) => acc + Number(u.actualSell), 0)
+      .toFixed(6);
     reply.type("text/html").send(
       dashboardPage({
         email: user.email,
         balance: summary.balance,
         totalGranted: summary.totalGranted,
-        totalSpent: summary.totalSpent,
+        totalSpent,
         transactions: summary.transactions,
         usage,
       }),

@@ -163,6 +163,7 @@ export const requests = pgTable(
     idempotencyKey: text("idempotency_key"),
     fingerprint: text("fingerprint"),
     surface: text("surface").notNull(),
+    stream: boolean("stream").notNull().default(false),
     clientModelName: text("client_model_name").notNull(),
     providerModelId: uuid("provider_model_id").references(() => providerModels.id, {
       onDelete: "set null",
@@ -206,3 +207,27 @@ export const requests = pgTable(
 );
 
 export type RequestRow = typeof requests.$inferSelect;
+
+export const conversations = pgTable("conversations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  clientModelName: text("client_model_name").notNull(),
+  title: text("title").notNull().default("گفتگوی جدید"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const messages = pgTable("messages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  conversationId: uuid("conversation_id")
+    .notNull()
+    .references(() => conversations.id, { onDelete: "cascade" }),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  requestId: uuid("request_id").references(() => requests.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Conversation = typeof conversations.$inferSelect;
+export type Message = typeof messages.$inferSelect;

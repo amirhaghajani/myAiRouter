@@ -11,6 +11,7 @@ import { registerProviderModelRoutes } from "./routes/provider-models";
 import { registerModelRoutes } from "./routes/models";
 import { registerUserRoutes } from "./routes/users";
 import { registerUsageRoutes } from "./routes/usages";
+import { registerTransactionRoutes } from "./routes/transactions";
 
 export async function buildApp() {
   await ensureDatabase();
@@ -33,6 +34,7 @@ export async function buildApp() {
   await app.register(registerModelRoutes);
   await app.register(registerUserRoutes);
   await app.register(registerUsageRoutes);
+  await app.register(registerTransactionRoutes);
 
   return app;
 }

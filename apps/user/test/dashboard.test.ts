@@ -47,9 +47,9 @@ describe("user dashboard", () => {
     const res = await app.inject({ method: "GET", url: "/", headers: { cookie } });
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain("5.000000");
-    expect(res.body).toContain("test_budget");
+    expect(res.body).toContain("بودجه تست");
     expect(res.body).toContain("welcome");
-    expect(res.body).toContain("In tokens");
+    expect(res.body).toContain("مصرف");
     expect(res.body).toContain("chat-model");
     await app.close();
   });

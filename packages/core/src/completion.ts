@@ -17,7 +17,7 @@ import { computeSellRates } from "./public-models";
 import { providerModels, providers, requests, users } from "./schema";
 import { getPricingSettings } from "./settings";
 import type { CompletionRequest } from "./upstream";
-import { callUpstream, parseUsage } from "./upstream";
+import { callUpstream, openUpstreamStream, parseUsage } from "./upstream";
 
 export type CompletionResult =
   | { kind: "replay"; status: number; body: unknown }
@@ -241,7 +241,9 @@ export type AdminRequestRow = {
   id: string;
   userEmail: string | null;
   clientModelName: string;
+  upstreamModelId: string | null;
   providerName: string | null;
+  surface: string;
   status: string;
   promptTokens: number;
   completionTokens: number;
@@ -260,7 +262,9 @@ export async function listAllRequestsWithDetails(): Promise<AdminRequestRow[]> {
       id: requests.id,
       userEmail: users.email,
       clientModelName: requests.clientModelName,
+      upstreamModelId: providerModels.upstreamModelId,
       providerName: providers.name,
+      surface: requests.surface,
       status: requests.status,
       promptTokens: requests.promptTokens,
       completionTokens: requests.completionTokens,
@@ -301,4 +305,262 @@ export async function recoverStalePendingRequests(
     recovered++;
   }
   return recovered;
+}
+
+const SSE_HEADERS: Record<string, string> = {
+  "content-type": "text/event-stream",
+  "cache-control": "no-cache",
+  connection: "keep-alive",
+};
+
+export type StreamSink = {
+  write(chunk: string): boolean;
+  end(chunk?: string): void;
+  writeHead(status: number, headers: Record<string, string>): void;
+  destroyed: boolean;
+};
+
+export type StreamResult =
+  | { kind: "replay" }
+  | { kind: "pending" }
+  | { kind: "started" }
+  | { kind: "error"; status: number; error: string };
+
+export async function handleStreamingCompletion(
+  userId: string,
+  body: CompletionRequest,
+  idempotencyKey: string | null,
+  surface: string,
+  sink: StreamSink,
+  onComplete?: (requestId: string) => Promise<void>,
+): Promise<StreamResult> {
+  const clientModelName = body.model.trim();
+
+  if (idempotencyKey) {
+    const [existing] = await db
+      .select()
+      .from(requests)
+      .where(and(eq(requests.userId, userId), eq(requests.idempotencyKey, idempotencyKey)))
+      .limit(1);
+    if (existing) {
+      if (existing.status === "completed") {
+        sink.writeHead(200, SSE_HEADERS);
+        sink.end(existing.responseText ?? "");
+        return { kind: "replay" };
+      }
+      if (existing.status === "pending") return { kind: "pending" };
+      return { kind: "error", status: 502, error: existing.error ?? "upstream failed" };
+    }
+  }
+
+  const [all, settings] = await Promise.all([listAllProviderModels(), getPricingSettings()]);
+  const profit = Number(settings.profitPercent);
+  const group = all.filter(
+    (m) =>
+      m.clientModelName.trim() === clientModelName &&
+      m.enabled &&
+      m.status === "active" &&
+      m.providerStatus === "active",
+  );
+  if (group.length === 0) return { kind: "error", status: 404, error: "unknown model" };
+
+  const sell = computeSellRates(group, profit);
+  const userSellRates = {
+    costIn: n(sell.sellIn),
+    costCache: n(sell.sellCache),
+    costOut: n(sell.sellOut),
+  };
+
+  const estimateUsage = {
+    promptTokens: estimatePromptTokens(body),
+    completionTokens: Math.max(1, Number(body.max_tokens ?? 256)),
+    cachedTokens: 0,
+  };
+  const estimateSell = s(computeCost(estimateUsage, userSellRates).cost);
+
+  const reserved = await reserveUserCredit(userId, estimateSell);
+  if (!reserved) return { kind: "error", status: 402, error: "insufficient credit" };
+
+  let requestId: string;
+  try {
+    const [row] = await db
+      .insert(requests)
+      .values({
+        userId,
+        idempotencyKey: idempotencyKey ?? null,
+        surface,
+        stream: true,
+        clientModelName,
+        status: "pending",
+        estimateSell,
+        profitPercent: String(profit),
+        userCostIn: sell.costIn,
+        userCostCache: sell.costCache,
+        userCostOut: sell.costOut,
+      })
+      .returning();
+    requestId = row.id;
+  } catch (err) {
+    await refundUserCredit(userId, estimateSell);
+    if (idempotencyKey) {
+      const [existing] = await db
+        .select()
+        .from(requests)
+        .where(and(eq(requests.userId, userId), eq(requests.idempotencyKey, idempotencyKey)))
+        .limit(1);
+      if (existing?.status === "completed") {
+        sink.writeHead(200, SSE_HEADERS);
+        sink.end(existing.responseText ?? "");
+        return { kind: "replay" };
+      }
+      if (existing?.status === "pending") return { kind: "pending" };
+    }
+    throw err;
+  }
+
+  const routable = await listRoutableProviderModels(clientModelName);
+  let lastError = "no provider available";
+  let attempted = false;
+
+  for (const provider of routable) {
+    const providerRates = {
+      costIn: n(provider.costIn),
+      costCache: n(provider.costCache),
+      costOut: n(provider.costOut),
+    };
+    const estimateCost = s(computeCost(estimateUsage, providerRates).cost);
+
+    const providerReserved = await reserveProviderBudget(provider.providerId, estimateCost);
+    if (!providerReserved) {
+      lastError = "provider budget exhausted";
+      continue;
+    }
+    attempted = true;
+
+    const providerSentAt = new Date();
+    await db
+      .update(requests)
+      .set({
+        providerSentAt,
+        providerModelId: provider.id,
+        providerId: provider.providerId,
+        providerCostIn: provider.costIn,
+        providerCostCache: provider.costCache,
+        providerCostOut: provider.costOut,
+      })
+      .where(eq(requests.id, requestId));
+
+    let headersSent = false;
+    let raw = "";
+    let content = "";
+    let usage = { promptTokens: 0, completionTokens: 0, cachedTokens: 0 };
+    let buffer = "";
+
+    try {
+      const stream = await openUpstreamStream(provider, body);
+      const reader = stream.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        if (sink.destroyed) {
+          await reader.cancel();
+          break;
+        }
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const text = decoder.decode(value, { stream: true });
+        raw += text;
+
+        if (!headersSent) {
+          sink.writeHead(200, SSE_HEADERS);
+          headersSent = true;
+        }
+        sink.write(text);
+
+        buffer += text;
+        let newline: number;
+        while ((newline = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, newline).trim();
+          buffer = buffer.slice(newline + 1);
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === "[DONE]") continue;
+          try {
+            const json = JSON.parse(data) as {
+              choices?: { delta?: { content?: string } }[];
+              usage?: Record<string, unknown>;
+            };
+            const delta = json.choices?.[0]?.delta?.content;
+            if (delta) content += delta;
+            if (json.usage) usage = parseUsage(json);
+          } catch {
+            // ignore malformed keep-alive lines
+          }
+        }
+      }
+
+      const providerReceivedAt = new Date();
+      const finalUsage =
+        usage.promptTokens > 0
+          ? usage
+          : {
+              promptTokens: estimatePromptTokens(body),
+              completionTokens: Math.max(1, Math.ceil(content.length / 4)),
+              cachedTokens: 0,
+            };
+
+      const actualCost = computeCost(finalUsage, providerRates).cost;
+      const actualSell = computeCost(finalUsage, userSellRates).cost;
+
+      await settleUserCredit(userId, estimateSell, s(actualSell), requestId);
+      await settleProviderBudget(provider.providerId, estimateCost, s(actualCost), requestId);
+
+      await db
+        .update(requests)
+        .set({
+          status: "completed",
+          actualSell: s(actualSell),
+          actualCost: s(actualCost),
+          promptTokens: finalUsage.promptTokens,
+          completionTokens: finalUsage.completionTokens,
+          cachedTokens: finalUsage.cachedTokens,
+          responseText: raw,
+          providerReceivedAt,
+          userSentAt: new Date(),
+          completedAt: new Date(),
+        })
+        .where(eq(requests.id, requestId));
+
+      if (onComplete) await onComplete(requestId);
+      if (!sink.destroyed) sink.end();
+      return { kind: "started" };
+    } catch (err) {
+      await refundProviderBudget(provider.providerId, estimateCost, requestId);
+      lastError = (err as Error).message;
+
+      if (headersSent) {
+        const actualSell = computeCost(
+          { promptTokens: estimatePromptTokens(body), completionTokens: Math.max(1, Math.ceil(content.length / 4)), cachedTokens: 0 },
+          userSellRates,
+        ).cost;
+        await settleUserCredit(userId, estimateSell, s(actualSell), requestId);
+        await db
+          .update(requests)
+          .set({ status: "failed", error: lastError, responseText: raw, completedAt: new Date() })
+          .where(eq(requests.id, requestId));
+        if (!sink.destroyed) sink.end();
+        return { kind: "started" };
+      }
+      continue;
+    }
+  }
+
+  await refundUserCredit(userId, estimateSell, requestId, "all providers failed");
+  await db
+    .update(requests)
+    .set({ status: "failed", error: lastError, completedAt: new Date() })
+    .where(eq(requests.id, requestId));
+
+  return { kind: "error", status: attempted ? 502 : 503, error: lastError };
 }
