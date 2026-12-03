@@ -55,7 +55,7 @@ export function dashboardPage(user: { email: string; isAdmin: boolean }): string
     `<div class="card">
       <h1>Admin dashboard</h1>
       <p class="muted">Signed in as <strong>${user.email}</strong> (${user.isAdmin ? "admin" : "user"})</p>
-      <p><a href="/providers">Providers →</a> · <a href="/models">Models →</a> · <a href="/users">Users →</a> · <a href="/usages">Usages →</a> · <a href="/transactions">Transactions →</a></p>
+      <p><a href="/providers">Providers →</a> · <a href="/models">Models →</a> · <a href="/users">Users →</a> · <a href="/usages">Usages →</a> · <a href="/transactions">Transactions →</a> · <a href="/bank-accounts">Bank accounts →</a> · <a href="/payments">Payments →</a></p>
       <p class="muted">Models, pricing and budgets will appear in the next steps.</p>
       <form method="post" action="/logout"><button type="submit">Log out</button></form>
     </div>`,
@@ -232,6 +232,7 @@ export type ModelRow = {
   priority: number;
   enabled: boolean;
   status: string;
+  providerStatus: string;
 };
 
 export function modelsPage(
@@ -255,7 +256,7 @@ export function modelsPage(
             <td>${client(m.costOut)}</td>
             <td>${m.priority}</td>
             <td>${m.enabled ? "yes" : "no"}</td>
-            <td>${m.status}</td>
+            <td>${m.providerStatus !== "active" ? "disabled (provider)" : m.status}</td>
             <td>
               <button type="button" onclick="openEdit(this)"
                 data-id="${m.id}" data-model="${m.upstreamModelId}" data-client="${m.clientModelName}" data-provider="${m.providerName}"
@@ -603,6 +604,177 @@ export function transactionsPage(items: AdminTxRow[]): string {
       <div class="table-wrap">
       <table>
         <thead><tr><th>User</th><th>Type</th><th>Amount</th><th>Balance after</th><th>Note</th><th>Time</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      </div>
+      <p><a href="/">← Dashboard</a></p>
+    </div>`,
+    true,
+  );
+}
+
+export type BankAccountRow = {
+  id: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  iban: string | null;
+  swift: string | null;
+  currency: string;
+  paymentMethod: string;
+  description: string | null;
+  enabled: boolean;
+};
+
+export function bankAccountsPage(items: BankAccountRow[]): string {
+  const rows = items.length
+    ? items
+        .map(
+          (b) => `<tr>
+            <td>${b.bankName}</td>
+            <td>${b.accountName}</td>
+            <td>${b.accountNumber}</td>
+            <td class="muted">${b.iban ?? ""}</td>
+            <td>${b.currency}</td>
+            <td>${b.paymentMethod}</td>
+            <td class="muted">${b.description ?? ""}</td>
+            <td>${b.enabled ? "yes" : "no"}</td>
+            <td>
+            <button type="button" onclick="openEdit(this)" data-id="${b.id}" data-bank="${b.bankName}" data-account="${b.accountName}" data-number="${b.accountNumber}" data-iban="${b.iban ?? ""}" data-swift="${b.swift ?? ""}" data-currency="${b.currency}" data-payment="${b.paymentMethod}" data-description="${b.description ?? ""}" data-enabled="${b.enabled}">Edit</button>
+            <form method="post" action="/bank-accounts/${b.id}/delete" onsubmit="return confirm('Delete account?')"><button type="submit">Delete</button></form>
+          </td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="9" class="muted">No bank accounts yet.</td></tr>`;
+
+  return layout(
+    "Bank accounts",
+    `<p><a href="/">← Dashboard</a></p>
+    <div class="card">
+      <h1>Bank accounts</h1>
+      <p><button type="button" onclick="resetAdd()">+ Add account</button></p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Bank</th><th>Account name</th><th>Number</th><th>IBAN</th><th>Currency</th><th>Payment method</th><th>Description</th><th>Enabled</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      </div>
+      <p><a href="/">← Dashboard</a></p>
+    </div>
+
+    <dialog id="bankDialog">
+      <form method="post" action="/bank-accounts" id="bankForm">
+        <h2 id="bankDialogTitle">Add account</h2>
+        <label for="bankName">Bank name</label>
+        <input id="bankName" name="bankName" required>
+        <label for="accountName">Account name</label>
+        <input id="accountName" name="accountName" required>
+        <label for="accountNumber">Account number</label>
+        <input id="accountNumber" name="accountNumber" type="text" inputmode="numeric" placeholder="1234-5678-9012" required>
+        <label for="iban">IBAN</label>
+        <input id="iban" name="iban">
+        <label for="swift">SWIFT</label>
+        <input id="swift" name="swift">
+        <label for="currency">Currency</label>
+        <input id="currency" name="currency" value="USD" maxlength="20" required>
+        <label for="paymentMethod">Payment method</label>
+        <select id="paymentMethod" name="paymentMethod">
+          <option value="کارت به کارت">کارت به کارت</option>
+          <option value="رمز ارز">رمز ارز</option>
+        </select>
+        <label for="description">Payment description</label>
+        <textarea id="description" name="description" rows="2" placeholder="لطفا به این شماره کارت به نام علی مبلغ را واریز کنید"></textarea>
+        <label for="enabled">Enabled</label>
+        <select id="enabled" name="enabled">
+          <option value="true">true</option>
+          <option value="false">false</option>
+        </select>
+        <p>
+          <button type="submit">Add</button>
+          <button type="button" onclick="document.getElementById('bankDialog').close()">Cancel</button>
+        </p>
+      </form>
+    </dialog>
+    <script>
+      function resetAdd() {
+        var f = document.getElementById("bankForm");
+        f.action = "/bank-accounts";
+        f.reset();
+        document.getElementById("bankDialogTitle").textContent = "Add account";
+        document.getElementById("currency").value = "USD";
+        document.getElementById("bankDialog").showModal();
+      }
+      function openEdit(btn) {
+        var f = document.getElementById("bankForm");
+        f.action = "/bank-accounts/" + btn.dataset.id;
+        document.getElementById("bankDialogTitle").textContent = "Edit account";
+        document.getElementById("bankName").value = btn.dataset.bank;
+        document.getElementById("accountName").value = btn.dataset.account;
+        document.getElementById("accountNumber").value = btn.dataset.number;
+        document.getElementById("iban").value = btn.dataset.iban;
+        document.getElementById("swift").value = btn.dataset.swift;
+        document.getElementById("currency").value = btn.dataset.currency;
+        document.getElementById("paymentMethod").value = btn.dataset.payment;
+        document.getElementById("description").value = btn.dataset.description;
+        document.getElementById("enabled").value = btn.dataset.enabled;
+        document.getElementById("bankDialog").showModal();
+      }
+    </script>`,
+    true,
+  );
+}
+
+export type PaymentRow = {
+  id: string;
+  userEmail: string;
+  amount: string;
+  currency: string;
+  referenceCode: string;
+  status: string;
+  paidAt: Date | null;
+  creditedAmount: string | null;
+  note: string | null;
+  createdAt: Date;
+};
+
+export function paymentsPage(items: PaymentRow[]): string {
+  const rows = items.length
+    ? items
+        .map(
+          (p) => `<tr>
+            <td>${p.userEmail}</td>
+            <td>${Number(p.amount).toFixed(6)} ${p.currency}</td>
+            <td>${p.referenceCode}</td>
+            <td>${p.status}</td>
+            <td class="muted">${p.paidAt ? p.paidAt.toISOString() : "—"}</td>
+            <td>
+              ${
+                p.status === "pending"
+                  ? `<form method="post" action="/payments/${p.id}/approve" class="inline">
+                       <input name="creditedAmount" type="number" step="0.000001" min="0" value="${Number(p.amount)}" required>
+                       <input name="note" placeholder="Note">
+                       <button type="submit">Approve</button>
+                     </form>
+                     <form method="post" action="/payments/${p.id}/reject" class="inline">
+                       <input name="note" placeholder="Reject reason">
+                       <button type="submit">Reject</button>
+                     </form>`
+                  : `<span class="muted">${p.creditedAmount ? Number(p.creditedAmount).toFixed(6) : ""} ${p.note ?? ""}</span>`
+              }
+            </td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="6" class="muted">No payment requests.</td></tr>`;
+
+  return layout(
+    "Payments",
+    `<div class="card">
+      <h1>Payments</h1>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>User</th><th>Amount</th><th>Reference</th><th>Status</th><th>Paid at</th><th>Action</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>

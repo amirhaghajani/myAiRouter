@@ -15,3 +15,5 @@ export * from "./accounting";
 export * from "./upstream";
 export * from "./completion";
 export * from "./chat";
+export * from "./payments";
+export * from "./notify";

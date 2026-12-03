@@ -80,7 +80,7 @@ const statusLabels: Record<string, string> = {
   failed: "ناموفق",
 };
 
-export function dashboardPage(user: {
+export function walletPage(user: {
   email: string;
   balance: string;
   totalGranted: string;
@@ -120,14 +120,14 @@ export function dashboardPage(user: {
     : `<tr><td colspan="8" class="muted">درخواستی وجود ندارد.</td></tr>`;
 
   return layout(
-    "داشبورد",
+    "پرداخت و مصرف",
     `<div class="card">
-      <h1>داشبورد</h1>
+      <h1>پرداخت و مصرف</h1>
       <p class="muted">کاربر: <strong>${user.email}</strong></p>
       <p class="muted">موجودی قابل استفاده</p>
       <div class="balance">${Number(user.balance).toFixed(6)}</div>
       <p class="muted">مجموع شارژ شده: ${Number(user.totalGranted).toFixed(6)} · مجموع مصرف شده: ${Number(user.totalSpent).toFixed(6)}</p>
-      <p><a href="/chat">گفتگو ←</a> · <a href="/keys">کلیدهای API ←</a> · <a href="/models">مدل‌های موجود ←</a></p>
+      <p><a href="/topup">شارژ حساب ←</a></p>
       <form method="post" action="/logout"><button type="submit">خروج</button></form>
     </div>
 
@@ -151,6 +151,25 @@ export function dashboardPage(user: {
       </div>
     </div>`,
     true,
+  );
+}
+
+export function dashboardPage(user: { email: string; balance: string }): string {
+  return layout(
+    "داشبورد",
+    `<div class="card">
+      <h1>داشبورد</h1>
+      <p class="muted">کاربر: <strong>${user.email}</strong></p>
+      <p class="muted">موجودی: ${Number(user.balance).toFixed(6)}</p>
+      <p>
+        <a href="/chat">گفتگو ←</a> ·
+        <a href="/keys">کلیدهای API ←</a> ·
+        <a href="/topup">شارژ حساب ←</a> ·
+        <a href="/wallet">پرداخت و مصرف ←</a> ·
+        <a href="/models">مدل‌های موجود ←</a>
+      </p>
+      <form method="post" action="/logout"><button type="submit">خروج</button></form>
+    </div>`,
   );
 }
 
@@ -409,6 +428,151 @@ export function keysPage(
         await loadKeys();
       }
       loadKeys();
+    </script>`,
+    true,
+  );
+}
+
+export type TopupAccount = {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  iban: string | null;
+  swift: string | null;
+  currency: string;
+  paymentMethod: string;
+  description: string | null;
+};
+
+export type TopupRequest = {
+  id: string;
+  amount: string;
+  currency: string;
+  referenceCode: string;
+  status: string;
+  paidAt: Date | null;
+};
+
+export function topupPage(
+  accounts: TopupAccount[],
+  requests: TopupRequest[],
+): string {
+  const visible = requests.filter((r) => r.paidAt !== null);
+  const requestRows = visible.length
+    ? visible
+        .map((r) => {
+          const status =
+            r.status === "approved"
+              ? "تایید شده"
+              : r.status === "rejected"
+                ? "رد شده"
+                : r.paidAt
+                  ? "در انتظار بررسی پرداخت"
+                  : "در انتظار پرداخت";
+          const view =
+            r.status === "pending" && r.paidAt
+              ? ` · <a href="/topup/${r.id}">مشاهده</a>`
+              : "";
+          return `<div class="card">
+            <p>مبلغ: ${Number(r.amount).toFixed(6)} ${r.currency} · وضعیت: ${status}${view}</p>
+            <p class="muted">کد پیگیری: <strong>${r.referenceCode}</strong></p>
+          </div>`;
+        })
+        .join("")
+    : `<p class="muted">درخواستی وجود ندارد.</p>`;
+
+  const methods = [...new Set(accounts.map((a) => a.paymentMethod))];
+  const methodAccounts = (method: string) => accounts.filter((a) => a.paymentMethod === method);
+
+  return layout(
+    "شارژ حساب",
+    `<p><a href="/wallet">← بازگشت</a></p>
+    <div class="card">
+      <h1>شارژ حساب</h1>
+      <label for="amount">مبلغ</label>
+      <input id="amount" type="number" step="0.000001" min="0">
+      <label for="method">روش پرداخت</label>
+      <select id="method" onchange="renderAccounts()">
+        ${methods.map((m) => `<option value="${m}">${m}</option>`).join("")}
+      </select>
+      <div id="accounts"></div>
+      <button type="button" onclick="create()">ادامه</button>
+    </div>
+    <div class="card">
+      <h2>درخواست‌های من</h2>
+      ${requestRows}
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const accountsByMethod = ${JSON.stringify(methods.reduce((acc, m) => ({ ...acc, [m]: methodAccounts(m) }), {}))};
+      function renderAccounts() {
+        const list = accountsByMethod[$("method").value] || [];
+        $("accounts").innerHTML = list.length
+          ? list.map((a) => '<label class="muted"><input type="radio" name="bankAccountId" value="' + a.id + '"> ' + a.bankName + " · " + a.accountName + "</label>").join("")
+          : '<p class="muted">حسابی برای این روش پرداخت وجود ندارد.</p>';
+      }
+      async function create() {
+        const amount = $("amount").value;
+        const selected = document.querySelector('input[name="bankAccountId"]:checked');
+        if (!amount) { alert("مبلغ را وارد کنید"); return; }
+        if (!selected) { alert("یک حساب را انتخاب کنید"); return; }
+        const res = await fetch("/api/topup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amount, bankAccountId: selected.value }) });
+        if (res.ok) { const data = await res.json(); location.href = "/topup/" + data.id; }
+        else alert(await res.text());
+      }
+      renderAccounts();
+    </script>`,
+    true,
+  );
+}
+
+export function topupPaymentPage(
+  request: TopupRequest,
+  accounts: TopupAccount[],
+): string {
+  const rows = accounts.length
+    ? accounts
+        .map(
+          (a) => `<tr>
+            <td>${a.bankName}</td>
+            <td>${a.accountName}</td>
+            <td>${a.accountNumber}</td>
+            <td class="muted">${a.iban ?? ""}</td>
+            <td class="muted">${a.swift ?? ""}</td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="5" class="muted">حسابی برای این روش پرداخت وجود ندارد.</td></tr>`;
+
+  const descriptions = accounts
+    .map((a) => a.description)
+    .filter((d): d is string => !!d)
+    .join("\n");
+
+  return layout(
+    "پرداخت",
+    `<p><a href="/topup">← بازگشت</a></p>
+    <div class="card">
+      <h1>پرداخت ${Number(request.amount).toFixed(6)} ${request.currency}</h1>
+      <p class="muted">کد پیگیری: <strong>${request.referenceCode}</strong></p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>بانک</th><th>نام صاحب حساب</th><th>شماره کارت / حساب</th><th>IBAN</th><th>SWIFT</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      </div>
+      ${descriptions ? `<p style="white-space:pre-wrap">${descriptions}</p>` : ""}
+      ${
+        request.paidAt
+          ? `<p class="muted">وضعیت: در انتظار بررسی پرداخت</p>`
+          : `<button type="button" onclick="claim()">پرداخت کردم، بررسی</button>`
+      }
+    </div>
+    <script>
+      async function claim() {
+        const res = await fetch("/api/topup/${request.id}/claim", { method: "POST" });
+        if (res.ok) location.href = "/topup"; else alert(await res.text());
+      }
     </script>`,
     true,
   );

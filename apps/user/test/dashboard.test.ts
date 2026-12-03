@@ -44,8 +44,9 @@ describe("user dashboard", () => {
   it("shows balance and transaction history", async () => {
     const app = await buildApp();
     const cookie = await login(app);
-    const res = await app.inject({ method: "GET", url: "/", headers: { cookie } });
+    const res = await app.inject({ method: "GET", url: "/wallet", headers: { cookie } });
     expect(res.statusCode).toBe(200);
+    expect(res.body).toContain("پرداخت و مصرف");
     expect(res.body).toContain("5.000000");
     expect(res.body).toContain("بودجه تست");
     expect(res.body).toContain("welcome");

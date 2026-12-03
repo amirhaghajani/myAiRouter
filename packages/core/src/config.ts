@@ -31,6 +31,8 @@ const schema = z.object({
   ENCRYPTION_KEY: z.string().min(16, "ENCRYPTION_KEY must be at least 16 chars"),
   ADMIN_PORT: z.coerce.number().int().positive().default(3001),
   USER_PORT: z.coerce.number().int().positive().default(3002),
+  SMTP_URL: z.string().optional(),
+  ADMIN_ALERT_EMAIL: z.string().optional(),
 });
 
 export const config = schema.parse(process.env);
