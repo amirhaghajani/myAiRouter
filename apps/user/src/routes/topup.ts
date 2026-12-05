@@ -8,7 +8,7 @@ import {
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth";
-import { topupPage, topupPaymentPage } from "../ui";
+import { topupPage, topupPayPage, topupPaymentPage } from "../ui";
 
 export async function registerTopupRoutes(app: FastifyInstance) {
   app.get("/topup", { preHandler: requireAuth }, async (req, reply) => {
@@ -38,7 +38,10 @@ export async function registerTopupRoutes(app: FastifyInstance) {
   app.post("/api/topup", { preHandler: requireAuth }, async (req, reply) => {
     const parsed = z
       .object({
-        amount: z.coerce.number().positive("amount must be > 0"),
+        amount: z.coerce
+          .number()
+          .positive("amount must be > 0")
+          .max(100, "amount must be <= 100"),
         bankAccountId: z.string().uuid("bank account is required"),
       })
       .safeParse(req.body);
@@ -56,6 +59,57 @@ export async function registerTopupRoutes(app: FastifyInstance) {
       parsed.data.amount.toFixed(6),
       account.currency,
       account.id,
+    );
+    reply.send(request);
+  });
+
+  app.get("/topup/pay", { preHandler: requireAuth }, async (req, reply) => {
+    const q = req.query as { amount?: string; bankAccountId?: string };
+    const amount = Number(q.amount);
+    if (!Number.isInteger(amount) || amount < 1 || amount > 100 || !q.bankAccountId) {
+      reply.redirect("/topup");
+      return;
+    }
+    const account = (await listBankAccounts()).find(
+      (a) => a.id === q.bankAccountId && a.enabled,
+    );
+    if (!account) {
+      reply.redirect("/topup");
+      return;
+    }
+    reply.type("text/html").send(topupPayPage(amount.toFixed(6), account));
+  });
+
+  app.post("/api/topup/claim", { preHandler: requireAuth }, async (req, reply) => {
+    const parsed = z
+      .object({
+        amount: z.coerce
+          .number()
+          .int("amount must be a whole number")
+          .min(1, "amount must be >= 1")
+          .max(100, "amount must be <= 100"),
+        bankAccountId: z.string().uuid("bank account is required"),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      reply.code(400).send({ error: "invalid input", details: parsed.error.flatten().fieldErrors });
+      return;
+    }
+    const account = (await listBankAccounts()).find((a) => a.id === parsed.data.bankAccountId);
+    if (!account || !account.enabled) {
+      reply.code(400).send({ error: "selected account is not available" });
+      return;
+    }
+    const request = await createPaymentRequest(
+      req.user.sub,
+      parsed.data.amount.toFixed(6),
+      "USD",
+      account.id,
+    );
+    await claimPaymentRequest(req.user.sub, request.id, new Date());
+    await notifyAdmin(
+      "Payment claimed",
+      `User ${req.user.sub} claims ${request.amount} ${request.currency} (ref ${request.referenceCode})`,
     );
     reply.send(request);
   });

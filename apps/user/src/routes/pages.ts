@@ -11,6 +11,10 @@ export async function registerPageRoutes(app: FastifyInstance) {
     reply.type("text/html").send(loginPage(error));
   });
 
+  app.get("/api/me", { preHandler: requireAuth }, async (req, reply) => {
+    reply.send({ email: req.user.email });
+  });
+
   app.get("/", { preHandler: requireAuth }, async (req, reply) => {
     const user = await findUserById(req.user.sub);
     if (!user) {

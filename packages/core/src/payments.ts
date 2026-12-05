@@ -1,14 +1,63 @@
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "./db";
-import { bankAccounts, creditTransactions, paymentRequests, users } from "./schema";
+import { bankAccounts, creditTransactions, currencies, paymentRequests, users } from "./schema";
 
 function referenceCode(): string {
   return `AIR-${randomBytes(4).toString("hex").toUpperCase()}`;
 }
 
+export async function listCurrencies() {
+  return db.select().from(currencies).orderBy(currencies.name);
+}
+
+export async function createCurrency(input: {
+  code: string;
+  name: string;
+  rate: string;
+  enabled: boolean;
+}) {
+  const [row] = await db.insert(currencies).values(input).returning();
+  return row;
+}
+
+export async function updateCurrency(
+  id: string,
+  input: { code: string; name: string; rate: string; enabled: boolean },
+) {
+  const [row] = await db
+    .update(currencies)
+    .set(input)
+    .where(eq(currencies.id, id))
+    .returning();
+  return row ?? null;
+}
+
+export async function deleteCurrency(id: string) {
+  await db.delete(currencies).where(eq(currencies.id, id));
+}
+
 export async function listBankAccounts() {
-  return db.select().from(bankAccounts).orderBy(bankAccounts.bankName);
+  return db
+    .select({
+      id: bankAccounts.id,
+      bankName: bankAccounts.bankName,
+      accountName: bankAccounts.accountName,
+      accountNumber: bankAccounts.accountNumber,
+      iban: bankAccounts.iban,
+      swift: bankAccounts.swift,
+      currency: bankAccounts.currency,
+      currencyId: bankAccounts.currencyId,
+      paymentMethod: bankAccounts.paymentMethod,
+      description: bankAccounts.description,
+      enabled: bankAccounts.enabled,
+      currencyCode: currencies.code,
+      currencyName: currencies.name,
+      rate: currencies.rate,
+    })
+    .from(bankAccounts)
+    .leftJoin(currencies, eq(bankAccounts.currencyId, currencies.id))
+    .orderBy(bankAccounts.bankName);
 }
 
 export async function createBankAccount(input: {
@@ -18,6 +67,7 @@ export async function createBankAccount(input: {
   iban?: string;
   swift?: string;
   currency: string;
+  currencyId?: string;
   paymentMethod: string;
   description?: string;
   enabled: boolean;
@@ -35,6 +85,9 @@ export async function updateBankAccount(
     iban?: string;
     swift?: string;
     currency: string;
+    currencyId?: string;
+    paymentMethod: string;
+    description?: string;
     enabled: boolean;
   },
 ) {
@@ -58,6 +111,9 @@ export type PaymentRequestRow = {
   note: string | null;
   createdAt: Date;
   reviewedAt: Date | null;
+  currencyCode: string | null;
+  currencyName: string | null;
+  rate: string | null;
 };
 
 export async function listPaymentRequests(status?: string): Promise<PaymentRequestRow[]> {
@@ -74,9 +130,14 @@ export async function listPaymentRequests(status?: string): Promise<PaymentReque
       note: paymentRequests.note,
       createdAt: paymentRequests.createdAt,
       reviewedAt: paymentRequests.reviewedAt,
+      currencyCode: currencies.code,
+      currencyName: currencies.name,
+      rate: currencies.rate,
     })
     .from(paymentRequests)
-    .innerJoin(users, eq(paymentRequests.userId, users.id));
+    .innerJoin(users, eq(paymentRequests.userId, users.id))
+    .leftJoin(bankAccounts, eq(paymentRequests.bankAccountId, bankAccounts.id))
+    .leftJoin(currencies, eq(bankAccounts.currencyId, currencies.id));
   if (status) return base.where(eq(paymentRequests.status, status)).orderBy(desc(paymentRequests.createdAt));
   return base.orderBy(desc(paymentRequests.createdAt));
 }

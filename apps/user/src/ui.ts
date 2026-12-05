@@ -1,29 +1,231 @@
 const styles = `
+  :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; }
-  .wrap { max-width: 720px; margin: 60px auto; padding: 0 16px; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; touch-action: manipulation; -webkit-tap-highlight-color: rgba(148,163,184,.2); }
+  .nav { position: sticky; top: 0; z-index: 30; display:flex; align-items:center; gap:10px; padding:8px 12px; background:rgba(15,23,42,.92); backdrop-filter: blur(8px); border-bottom:1px solid #334155; }
+  .nav .brand { font-weight:700; color:#e2e8f0; text-decoration:none; white-space:nowrap; }
+  .menu-btn { background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:8px; width:38px; height:38px; padding:0; font-size:18px; line-height:1; margin:0; }
+  .app { padding-right: 240px; transition: padding-right .2s; }
+  body.menu-hidden .app { padding-right: 0; }
+  .sidebar { position: fixed; top:54px; right:0; width:240px; height:calc(100vh - 54px); background:#111c33; border-left:1px solid #334155; z-index:20; padding:12px; overflow:auto; transition: transform .2s; }
+  body.menu-hidden .sidebar { transform: translateX(100%); }
+  .sidebar .brand { display:block; font-weight:700; padding:6px 8px; color:#e2e8f0; text-decoration:none; }
+  .sidebar nav { display:flex; flex-direction:column; gap:2px; margin-top:8px; }
+  .sidebar nav a { padding:9px 10px; border-radius:8px; color:#94a3b8; text-decoration:none; font-size:14px; }
+  .sidebar nav a:hover { background:#1e293b; color:#e2e8f0; text-decoration:none; }
+  .sidebar nav a.active { background:#1e293b; color:#93c5fd; }
+  .overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:19; }
+  @media (max-width: 720px) {
+    .app { padding-right: 0; }
+    .sidebar { transform: translateX(100%); box-shadow: -8px 0 24px rgba(0,0,0,.4); }
+    body.menu-open .sidebar { transform: translateX(0); }
+    body.menu-open .overlay { display:block; }
+    .wrap { margin: 16px auto; padding: 0 12px; }
+    .card { padding:16px; }
+    .balance { font-size: 24px; }
+  }
+  .wrap { max-width: 720px; margin: 24px auto; padding: 0 16px; }
   .wrap.wide { max-width: 1100px; }
   .table-wrap { overflow-x: auto; }
-  .card { background:#1e293b; border:1px solid #334155; border-radius:12px; padding:24px; margin-bottom:16px; }
-  h1 { font-size: 20px; margin: 0 0 16px; }
-  h2 { font-size: 16px; margin: 20px 0 8px; }
+  .card { background:#1e293b; border:1px solid #334155; border-radius:12px; padding:20px; margin-bottom:16px; }
+  h1 { font-size: 20px; margin: 0 0 16px; text-wrap: balance; }
+  h2 { font-size: 16px; margin: 20px 0 8px; text-wrap: balance; }
   label { display:block; font-size:13px; color:#94a3b8; margin: 12px 0 4px; }
-  input { width:100%; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; }
-  button { margin-top:16px; padding:10px 16px; border-radius:8px; border:0; background:#2563eb; color:white; cursor:pointer; }
-  .error { color:#fca5a5; font-size:13px; margin-top:8px; }
-  .muted { color:#94a3b8; font-size:14px; }
+  input, select, textarea { width:100%; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; }
+  button { margin-top:16px; padding:10px 16px; border-radius:8px; border:0; background:#2563eb; color:white; cursor:pointer; font-size:14px; }
+  button:hover { background:#1d4ed8; }
   a { color:#93c5fd; text-decoration: none; }
   a:hover { text-decoration: underline; }
-  .balance { font-size: 28px; font-weight: 600; }
+  :focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+  .error { color:#fca5a5; font-size:13px; margin-top:8px; }
+  .muted { color:#94a3b8; font-size:14px; }
+  .balance { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(160px,1fr)); gap:12px; }
+  .grid a { display:block; background:#0f172a; border:1px solid #334155; border-radius:10px; padding:14px; color:#e2e8f0; text-decoration:none; font-weight:500; }
+  .grid a:hover { border-color:#475569; background:#111c33; text-decoration:none; }
+  #accounts { display:grid; grid-template-columns: repeat(auto-fill, minmax(240px,1fr)); gap:12px; margin-top:12px; }
+  .acct-card { position:relative; background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px; cursor:pointer; transition: transform .15s, box-shadow .15s, border-color .15s; min-width:0; }
+  .acct-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .acct-card.selected { border-color:#3b82f6; box-shadow: 0 0 0 2px rgba(59,130,246,.5); }
+  .acct-card.crypto.selected { border-color:#f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,.5); }
+  .acct-radio { position:absolute; opacity:0; pointer-events:none; }
+  .acct-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(59,130,246,.15); color:#93c5fd; white-space:nowrap; }
+  .crypto .badge { background:rgba(245,158,11,.15); color:#fbbf24; }
+  .acct-name { font-size:13px; color:#94a3b8; margin-top:6px; overflow-wrap:anywhere; }
+  .acct-num { display:flex; align-items:center; gap:8px; margin-top:10px; font-family: ui-monospace, monospace; font-size:15px; font-variant-numeric: tabular-nums; min-width:0; }
+  .acct-num span { flex:1; overflow-wrap:anywhere; min-width:0; }
+  .copy { background:transparent; border:1px solid #334155; color:#93c5fd; border-radius:6px; padding:2px 8px; cursor:pointer; font-size:12px; margin:0; width:auto; }
+  .copy:hover { background:#1e293b; }
+  .pay { margin:0; width:auto; padding:6px 12px; font-size:13px; }
+  .acct-row { display:flex; gap:8px; align-items:center; font-size:12px; color:#94a3b8; margin-top:6px; min-width:0; }
+  .acct-row span:first-child { color:#64748b; white-space:nowrap; }
+  .acct-row span:nth-child(2) { overflow-wrap:anywhere; min-width:0; }
+  .acct-desc { margin-top:10px; font-size:12px; color:#cbd5e1; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .pay-desc { font-size:16px; font-weight:500; color:#E6EDF7; background:rgba(45,212,191,.08); border:1px solid #24365C; padding:12px; border-radius:10px; margin:0 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .acct-equiv { margin-top:8px; font-size:13px; color:#5EEAD4; font-variant-numeric: tabular-nums; }
+  .pay-amount { font-size:30px; font-weight:800; color:#2DD4BF; font-variant-numeric: tabular-nums; }
   table { width:100%; border-collapse: collapse; margin-top: 12px; }
-  th, td { text-align:right; padding:8px; border-bottom:1px solid #334155; font-size:14px; }
+  th, td { text-align:right; padding:8px; border-bottom:1px solid #334155; font-size:14px; font-variant-numeric: tabular-nums; }
+  .table-wrap { max-width:100%; }
+  @media (prefers-reduced-motion: reduce) {
+    .acct-card { transition: none; }
+    .acct-card:hover { transform: none; }
+    .wrap { animation: none; }
+  }
+  body { font-family: "Vazirmatn", system-ui, "Segoe UI", Tahoma, sans-serif; background:#0B1220; color:#E6EDF7; }
+  h1, h2, .brand { font-family: "Vazirmatn", system-ui, sans-serif; }
+  h1 { font-weight: 800; letter-spacing: -.01em; }
+  .nav { background: rgba(11,18,32,.92); border-color:#24365C; }
+  .menu-btn { background:#141F36; border-color:#24365C; }
+  .app { background: radial-gradient(1200px 600px at 100% 0%, rgba(45,212,191,.06), transparent 60%); }
+  .sidebar { background:#0F1A2E; border-color:#24365C; }
+  .sidebar .brand { margin-bottom:10px; padding:14px 10px; border-radius:10px; background-color:#141F36;
+    background-image:
+      linear-gradient(45deg, transparent 46%, rgba(45,212,191,.18) 47% 53%, transparent 54%),
+      linear-gradient(-45deg, transparent 46%, rgba(245,184,65,.14) 47% 53%, transparent 54%);
+    background-size:16px 16px; }
+  .sidebar nav a:hover { background:#1B2A4A; color:#E6EDF7; }
+  .sidebar nav a.active { background:#1B2A4A; color:#2DD4BF; font-weight:600; }
+  .card { background:#141F36; border-color:#24365C; border-radius:14px; box-shadow:0 10px 30px rgba(0,0,0,.22); }
+  a { color:#7DD3FC; }
+  a:hover { color:#BAE6FD; }
+  input, select, textarea { background:#0B1220; border-color:#24365C; }
+  button { background:#0D9488; }
+  button:hover { background:#0F766E; }
+  .balance { color:#2DD4BF; display:inline-block; padding-bottom:4px; border-bottom:3px solid transparent; border-image: linear-gradient(90deg,#2DD4BF,#F5B841) 1; }
+  .grid a { background:#0F1A2E; border-color:#24365C; }
+  .grid a:hover { border-color:#2DD4BF; background:#12203A; }
+  .acct-card { background:#0F1A2E; border-color:#24365C; }
+  .acct-card.selected { border-color:#2DD4BF; box-shadow:0 0 0 2px rgba(45,212,191,.45); }
+  .acct-card.crypto.selected { border-color:#F5B841; box-shadow:0 0 0 2px rgba(245,184,65,.45); }
+  .badge { background:rgba(45,212,191,.15); color:#5EEAD4; }
+  .crypto .badge { background:rgba(245,184,65,.15); color:#F5B841; }
+  .copy { border-color:#24365C; }
+  th, td { border-color:#24365C; }
+  .wrap { animation: rise .28s ease both; }
+  @keyframes rise { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform:none; } }
+  .sidebar { display:flex; flex-direction:column; }
+  .profile { margin-right:auto; position:relative; }
+  .profile-btn { display:flex; align-items:center; gap:8px; background:#141F36; border:1px solid #24365C; color:#E6EDF7; padding:4px 8px; margin:0; width:auto; }
+  .avatar { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(135deg,#2DD4BF,#F5B841); color:#0B1220; font-weight:800; font-size:14px; }
+  .profile-name { font-size:14px; font-weight:600; }
+  .chev { color:#94a3b8; font-size:12px; }
+  .profile-menu { position:absolute; top:calc(100% + 6px); left:0; width:220px; background:#141F36; border:1px solid #24365C; border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.4); padding:8px; z-index:40; }
+  .profile-info { padding:8px; border-bottom:1px solid #24365C; margin-bottom:6px; display:flex; flex-direction:column; gap:2px; }
+  .logout { width:100%; background:transparent; color:#fca5a5; border:1px solid #24365C; margin:0; }
+  .logout:hover { background:#7f1d1d; color:#fff; }
+  .side-logout { margin-top:auto; padding-top:12px; }
+  .side-logout button { width:100%; margin:0; }
+  @media (max-width:480px) { .profile-name, .chev { display:none; } }
 `;
 
-export function layout(title: string, body: string, wide = false): string {
+const esc = (value: string) =>
+  value.replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
+  );
+
+const fmt = (value: string | number) =>
+  new Intl.NumberFormat("fa-IR", {
+    numberingSystem: "latn",
+    minimumFractionDigits: 6,
+    maximumFractionDigits: 6,
+  }).format(Number(value));
+
+const navItems: [string, string][] = [
+  ["/", "داشبورد"],
+  ["/chat", "گفتگو"],
+  ["/keys", "کلیدها"],
+  ["/topup", "شارژ حساب"],
+  ["/wallet", "پرداخت و مصرف"],
+  ["/models", "مدل‌ها"],
+];
+
+export function layout(title: string, body: string, wide = false, nav = true): string {
+  const active = navItems.find(([, label]) => label === title)?.[0];
+  const links = navItems
+    .map(
+      ([href, label]) =>
+        `<a href="${href}"${href === active ? ' class="active"' : ""}>${label}</a>`,
+    )
+    .join("");
+  const content = nav
+    ? `<div class="app">
+        <aside class="sidebar" id="sidebar">
+          <a class="brand" href="/">مسیریاب هوش مصنوعی</a>
+          <nav>${links}</nav>
+          <form method="post" action="/logout" class="side-logout"><button type="submit">خروج</button></form>
+        </aside>
+        <div class="overlay" id="overlay"></div>
+        <header class="nav">
+          <button class="menu-btn" id="menuBtn" aria-label="باز و بسته کردن منو">☰</button>
+          <a class="brand" href="/">مسیریاب</a>
+          <div class="profile">
+            <button class="profile-btn" id="profileBtn" aria-haspopup="menu" aria-expanded="false" aria-label="منوی کاربر">
+              <span class="avatar" id="avatar">?</span>
+              <span class="profile-name" id="profileName">کاربر</span>
+              <span class="chev" aria-hidden="true">▾</span>
+            </button>
+            <div class="profile-menu" id="profileMenu" role="menu" hidden>
+              <div class="profile-info"><strong id="menuName">کاربر</strong><span id="menuEmail" class="muted"></span></div>
+              <form method="post" action="/logout"><button type="submit" class="logout">خروج</button></form>
+            </div>
+          </div>
+        </header>
+        <div class="wrap${wide ? " wide" : ""}">${body}</div>
+      </div>`
+    : `<div class="wrap${wide ? " wide" : ""}">${body}</div>`;
   return `<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B1220">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet">
 <title>${title} · مسیریاب هوش مصنوعی</title><style>${styles}</style></head>
-<body><div class="wrap${wide ? " wide" : ""}">${body}</div>
+<body>${content}
+<script>
+(function () {
+  var b = document.getElementById("menuBtn"), o = document.getElementById("overlay"), body = document.body;
+  if (b) {
+    if (localStorage.getItem("menu") === "hidden" && window.innerWidth > 720) body.classList.add("menu-hidden");
+    b.addEventListener("click", function () {
+      if (window.innerWidth <= 720) body.classList.toggle("menu-open");
+      else {
+        body.classList.toggle("menu-hidden");
+        localStorage.setItem("menu", body.classList.contains("menu-hidden") ? "hidden" : "shown");
+      }
+    });
+    if (o) o.addEventListener("click", function () { body.classList.remove("menu-open"); });
+    document.querySelectorAll(".sidebar nav a").forEach(function (a) {
+      a.addEventListener("click", function () { body.classList.remove("menu-open"); });
+    });
+    var pb = document.getElementById("profileBtn"), pm = document.getElementById("profileMenu");
+    if (pb && pm) {
+      fetch("/api/me").then(function (r) { return r.json(); }).then(function (u) {
+        var email = u.email || "";
+        var name = email.split("@")[0] || "کاربر";
+        document.getElementById("avatar").textContent = name.charAt(0).toUpperCase();
+        document.getElementById("profileName").textContent = name;
+        document.getElementById("menuName").textContent = name;
+        document.getElementById("menuEmail").textContent = email;
+      }).catch(function () {});
+      function closeProfile() { pm.hidden = true; pb.setAttribute("aria-expanded", "false"); }
+      pb.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var open = pm.hidden;
+        pm.hidden = !open;
+        pb.setAttribute("aria-expanded", String(open));
+      });
+      document.addEventListener("click", function (e) {
+        if (!pm.contains(e.target) && e.target !== pb) closeProfile();
+      });
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeProfile(); });
+    }
+  }
+})();
+</script>
 <script>document.querySelectorAll('time[data-iso]').forEach(function(el){el.textContent=new Date(el.dataset.iso).toLocaleString('fa-IR');});</script>
 </body></html>`;
 }
@@ -43,6 +245,8 @@ export function loginPage(error: boolean): string {
       </form>
       <p class="muted">ثبت‌نام به‌زودی فعال می‌شود.</p>
     </div>`,
+    false,
+    false,
   );
 }
 
@@ -93,9 +297,9 @@ export function walletPage(user: {
         .map(
           (t) => `<tr>
             <td>${kindLabels[t.kind] ?? t.kind}</td>
-            <td>${Number(t.amount).toFixed(6)}</td>
-            <td>${Number(t.balanceAfter).toFixed(6)}</td>
-            <td class="muted">${t.note ?? ""}</td>
+            <td>${fmt(t.amount)}</td>
+            <td>${fmt(t.balanceAfter)}</td>
+            <td class="muted">${esc(t.note ?? "")}</td>
             <td class="muted"><time data-iso="${t.createdAt.toISOString()}">${t.createdAt.toISOString()}</time></td>
           </tr>`,
         )
@@ -106,12 +310,12 @@ export function walletPage(user: {
     ? user.usage
         .map(
           (u) => `<tr>
-            <td>${u.clientModelName}</td>
-            <td>${u.apiKeyName || "گفتگو"}</td>
+            <td>${esc(u.clientModelName)}</td>
+            <td>${esc(u.apiKeyName || "گفتگو")}</td>
             <td>${u.promptTokens}</td>
             <td>${u.completionTokens}</td>
             <td>${u.cachedTokens}</td>
-            <td>${Number(u.actualSell).toFixed(6)}</td>
+            <td>${fmt(u.actualSell)}</td>
             <td>${statusLabels[u.status] ?? u.status}</td>
             <td class="muted"><time data-iso="${u.createdAt.toISOString()}">${u.createdAt.toISOString()}</time></td>
           </tr>`,
@@ -123,10 +327,10 @@ export function walletPage(user: {
     "پرداخت و مصرف",
     `<div class="card">
       <h1>پرداخت و مصرف</h1>
-      <p class="muted">کاربر: <strong>${user.email}</strong></p>
+      <p class="muted">کاربر: <strong>${esc(user.email)}</strong></p>
       <p class="muted">موجودی قابل استفاده</p>
-      <div class="balance">${Number(user.balance).toFixed(6)}</div>
-      <p class="muted">مجموع شارژ شده: ${Number(user.totalGranted).toFixed(6)} · مجموع مصرف شده: ${Number(user.totalSpent).toFixed(6)}</p>
+      <div class="balance">${fmt(user.balance)}</div>
+      <p class="muted">مجموع شارژ شده: ${fmt(user.totalGranted)} · مجموع مصرف شده: ${fmt(user.totalSpent)}</p>
       <p><a href="/topup">شارژ حساب ←</a></p>
       <form method="post" action="/logout"><button type="submit">خروج</button></form>
     </div>
@@ -159,16 +363,16 @@ export function dashboardPage(user: { email: string; balance: string }): string 
     "داشبورد",
     `<div class="card">
       <h1>داشبورد</h1>
-      <p class="muted">کاربر: <strong>${user.email}</strong></p>
-      <p class="muted">موجودی: ${Number(user.balance).toFixed(6)}</p>
-      <p>
-        <a href="/chat">گفتگو ←</a> ·
-        <a href="/keys">کلیدهای API ←</a> ·
-        <a href="/topup">شارژ حساب ←</a> ·
-        <a href="/wallet">پرداخت و مصرف ←</a> ·
-        <a href="/models">مدل‌های موجود ←</a>
-      </p>
-      <form method="post" action="/logout"><button type="submit">خروج</button></form>
+      <p class="muted">کاربر: <strong>${esc(user.email)}</strong></p>
+      <p class="muted">موجودی</p>
+      <div class="balance">${fmt(user.balance)}</div>
+    </div>
+    <div class="grid">
+      <a href="/chat">گفتگو</a>
+      <a href="/keys">کلیدهای API</a>
+      <a href="/topup">شارژ حساب</a>
+      <a href="/wallet">پرداخت و مصرف</a>
+      <a href="/models">مدل‌های موجود</a>
     </div>`,
   );
 }
@@ -184,7 +388,8 @@ export function catalogPage(items: CatalogItem[]): string {
   const rows = items.length
     ? items
         .map(
-          (m) => `<tr><td>${m.name}</td><td>${Number(m.sellIn).toFixed(4)}</td><td>${Number(m.sellCache).toFixed(4)}</td><td>${Number(m.sellOut).toFixed(4)}</td></tr>`,
+          (m) =>
+            `<tr><td>${esc(m.name)}</td><td>${fmt(m.sellIn)}</td><td>${fmt(m.sellCache)}</td><td>${fmt(m.sellOut)}</td></tr>`,
         )
         .join("")
     : `<tr><td colspan="4" class="muted">مدلی موجود نیست.</td></tr>`;
@@ -194,41 +399,42 @@ export function catalogPage(items: CatalogItem[]): string {
     `<div class="card">
       <h1>مدل‌های موجود</h1>
       <p class="muted">قیمت‌ها به ازای هر ۱ میلیون توکن است.</p>
+      <div class="table-wrap">
       <table>
         <thead><tr><th>مدل</th><th>ورودی</th><th>کش</th><th>خروجی</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <p><a href="/">← داشبورد</a></p>
+      </div>
     </div>`,
   );
 }
 
 export function chatPage(models: string[]): string {
-  const options = models.map((m) => `<option value="${m}">${m}</option>`).join("");
+  const options = models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
   return layout(
     "گفتگو",
     `<style>
-      .chat { display:flex; gap:12px; height: calc(100vh - 120px); }
+      .chat { display:flex; gap:12px; height: calc(100vh - 170px); min-height: 420px; }
       .chat aside { width: 260px; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:12px; overflow:auto; }
-      .chat main { flex:1; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:12px; display:flex; flex-direction:column; }
+      .chat main { flex:1; min-width:0; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:12px; display:flex; flex-direction:column; }
       .chat .row { display:flex; gap:8px; margin-bottom:8px; }
-      .chat .row select { flex:1; padding:8px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; }
+      .chat .row select { flex:1; padding:8px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; min-width:0; }
       .chat ul { list-style:none; padding:0; margin:0; }
-      .chat li { padding:8px; border-radius:8px; cursor:pointer; font-size:14px; }
+      .chat li { padding:8px; border-radius:8px; cursor:pointer; font-size:14px; overflow-wrap:anywhere; }
       .chat li:hover { background:#0f172a; }
-      #msgs { flex:1; overflow:auto; display:flex; flex-direction:column; gap:8px; padding:4px; }
-      .bubble { padding:10px; border-radius:10px; max-width: 80%; white-space: pre-wrap; }
+      #msgs { flex:1; overflow:auto; overscroll-behavior: contain; display:flex; flex-direction:column; gap:8px; padding:4px; }
+      .bubble { padding:10px; border-radius:10px; max-width: 80%; white-space: pre-wrap; overflow-wrap:anywhere; }
       .bubble.user { background:#2563eb; align-self: flex-start; }
       .bubble.assistant { background:#0f172a; border:1px solid #334155; align-self: flex-end; }
-      .meta { font-size:12px; color:#94a3b8; margin-top:6px; }
+      .meta { font-size:12px; color:#94a3b8; margin-top:6px; font-variant-numeric: tabular-nums; }
       #composer { display:flex; gap:8px; margin-top:8px; }
       #composer textarea { flex:1; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; }
+      @media (max-width: 720px) { .chat { flex-direction:column; height:auto; } .chat aside { width:auto; } }
     </style>
-    <p><a href="/">← بازگشت به داشبورد</a></p>
     <div class="chat">
       <aside>
         <div class="row">
-          <select id="model">${options}</select>
+          <select id="model" aria-label="مدل">${options}</select>
           <button type="button" onclick="newChat()">جدید</button>
         </div>
         <ul id="convs"></ul>
@@ -236,7 +442,7 @@ export function chatPage(models: string[]): string {
       <main>
         <div id="msgs"></div>
         <form id="composer">
-          <textarea id="inp" rows="1" placeholder="پیام خود را بنویسید..."></textarea>
+          <textarea id="inp" rows="1" placeholder="پیام خود را بنویسید…"></textarea>
           <button type="submit">ارسال</button>
         </form>
       </main>
@@ -244,7 +450,7 @@ export function chatPage(models: string[]): string {
     <script>
       const $ = (id) => document.getElementById(id);
       let convId = null;
-      const esc = (s) => (s || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+      const esc = (s) => (s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       async function loadConvs() {
         const res = await fetch("/api/conversations");
         const items = await res.json();
@@ -288,7 +494,7 @@ export function chatPage(models: string[]): string {
         $("inp").value = "";
         const btn = $("composer").querySelector("button");
         btn.disabled = true;
-        btn.textContent = "در حال ارسال...";
+        btn.textContent = "در حال ارسال…";
         $("inp").disabled = true;
         $("msgs").insertAdjacentHTML("beforeend", '<div class="bubble user">' + esc(text) + "</div>");
         const assistant = document.createElement("div");
@@ -349,17 +555,13 @@ export type KeyRow = {
   createdAt: Date;
 };
 
-export function keysPage(
-  keys: KeyRow[],
-  models: string[],
-  baseUrl: string,
-): string {
+export function keysPage(keys: KeyRow[], models: string[], baseUrl: string): string {
   const rows = keys.length
     ? keys
         .map(
           (k) => `<tr>
-            <td>${k.name || "بدون نام"}</td>
-            <td>${k.keyPrefix}…</td>
+            <td>${esc(k.name || "بدون نام")}</td>
+            <td>${esc(k.keyPrefix)}…</td>
             <td>${k.revoked ? "لغو شده" : "فعال"}</td>
             <td class="muted"><time data-iso="${k.createdAt.toISOString()}">${k.createdAt.toISOString()}</time></td>
             <td>${k.revoked ? "" : `<button type="button" onclick="revoke('${k.id}')">لغو</button>`}</td>
@@ -368,12 +570,11 @@ export function keysPage(
         .join("")
     : `<tr><td colspan="5" class="muted">کلیدی وجود ندارد.</td></tr>`;
 
-  const options = models.map((m) => `<option value="${m}">${m}</option>`).join("");
+  const options = models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
 
   return layout(
     "کلیدها",
-    `<p><a href="/">← بازگشت به داشبورد</a></p>
-    <div class="card">
+    `<div class="card">
       <h1>کلیدهای API</h1>
       <button type="button" onclick="create()">ساخت کلید جدید</button>
       <div id="newKey"></div>
@@ -383,14 +584,13 @@ export function keysPage(
         <tbody id="keyRows">${rows}</tbody>
       </table>
       </div>
-      <p><a href="/">← داشبورد</a></p>
     </div>
 
     <div class="card">
       <h2>استفاده در Kilo</h2>
       <p class="muted">آدرس پایه، کلید و نام مدل را در Kilo وارد کنید.</p>
       <label for="base">Base URL</label>
-      <input id="base" value="${baseUrl}" readonly>
+      <input id="base" value="${esc(baseUrl)}" readonly>
       <button type="button" onclick="copy($('base').value)">کپی آدرس</button>
       <label for="model">Model</label>
       <select id="model">${options}</select>
@@ -440,6 +640,9 @@ export type TopupAccount = {
   iban: string | null;
   swift: string | null;
   currency: string;
+  currencyCode: string | null;
+  currencyName: string | null;
+  rate: string | null;
   paymentMethod: string;
   description: string | null;
 };
@@ -451,12 +654,10 @@ export type TopupRequest = {
   referenceCode: string;
   status: string;
   paidAt: Date | null;
+  bankAccountId: string | null;
 };
 
-export function topupPage(
-  accounts: TopupAccount[],
-  requests: TopupRequest[],
-): string {
+export function topupPage(accounts: TopupAccount[], requests: TopupRequest[]): string {
   const visible = requests.filter((r) => r.paidAt !== null);
   const requestRows = visible.length
     ? visible
@@ -473,9 +674,13 @@ export function topupPage(
             r.status === "pending" && r.paidAt
               ? ` · <a href="/topup/${r.id}">مشاهده</a>`
               : "";
+          const account = accounts.find((a) => a.id === r.bankAccountId);
+          const rate = account?.rate ? Number(account.rate) : 0;
+          const equiv = rate ? Math.round(Number(r.amount) * rate).toLocaleString("fa-IR") : "";
+          const amountText = equiv ? `${equiv} ${esc(account!.currencyName ?? account!.currencyCode ?? "")} (${fmt(r.amount)}$)` : `${fmt(r.amount)}$`;
           return `<div class="card">
-            <p>مبلغ: ${Number(r.amount).toFixed(6)} ${r.currency} · وضعیت: ${status}${view}</p>
-            <p class="muted">کد پیگیری: <strong>${r.referenceCode}</strong></p>
+            <p>مبلغ: ${amountText} · وضعیت: ${status}${view}</p>
+            <p class="muted">کد پیگیری: <strong>${esc(r.referenceCode)}</strong></p>
           </div>`;
         })
         .join("")
@@ -483,20 +688,28 @@ export function topupPage(
 
   const methods = [...new Set(accounts.map((a) => a.paymentMethod))];
   const methodAccounts = (method: string) => accounts.filter((a) => a.paymentMethod === method);
+  const accountsJson = JSON.stringify(
+    methods.reduce((acc, m) => ({ ...acc, [m]: methodAccounts(m) }), {}),
+  ).replace(/</g, "\\u003c");
 
   return layout(
     "شارژ حساب",
-    `<p><a href="/wallet">← بازگشت</a></p>
-    <div class="card">
+    `<div class="card">
       <h1>شارژ حساب</h1>
       <label for="amount">مبلغ</label>
-      <input id="amount" type="number" step="0.000001" min="0">
+      <input id="amount" type="number" step="1" min="1" max="100" inputmode="numeric" pattern="[0-9]*" autocomplete="off">
+      <div class="row">
+        <button type="button" onclick="setAmount(1)">1$</button>
+        <button type="button" onclick="setAmount(5)">5$</button>
+        <button type="button" onclick="setAmount(10)">10$</button>
+        <button type="button" onclick="setAmount(20)">20$</button>
+        <button type="button" onclick="setAmount(30)">30$</button>
+      </div>
       <label for="method">روش پرداخت</label>
       <select id="method" onchange="renderAccounts()">
-        ${methods.map((m) => `<option value="${m}">${m}</option>`).join("")}
+        ${methods.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("")}
       </select>
       <div id="accounts"></div>
-      <button type="button" onclick="create()">ادامه</button>
     </div>
     <div class="card">
       <h2>درخواست‌های من</h2>
@@ -504,21 +717,49 @@ export function topupPage(
     </div>
     <script>
       const $ = (id) => document.getElementById(id);
-      const accountsByMethod = ${JSON.stringify(methods.reduce((acc, m) => ({ ...acc, [m]: methodAccounts(m) }), {}))};
+      const accountsByMethod = ${accountsJson};
+      function updateEquiv() {
+        const amount = Number($("amount").value) || 0;
+        document.querySelectorAll(".acct-card").forEach(function (card) {
+          const rate = Number(card.dataset.rate) || 0;
+          card.querySelector(".equiv").textContent = (amount * rate).toLocaleString("fa-IR", { maximumFractionDigits: 0 });
+        });
+      }
+      function setAmount(v) { $("amount").value = v; updateEquiv(); }
+      $("amount").addEventListener("input", updateEquiv);
+      function selectCard(el) {
+        document.querySelectorAll(".acct-card").forEach(function (c) { c.classList.remove("selected"); });
+        el.classList.add("selected");
+        el.querySelector('input[name="bankAccountId"]').checked = true;
+      }
+      function copyText(text) {
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { alert("کپی شد"); });
+        else alert(text);
+      }
       function renderAccounts() {
         const list = accountsByMethod[$("method").value] || [];
         $("accounts").innerHTML = list.length
-          ? list.map((a) => '<label class="muted"><input type="radio" name="bankAccountId" value="' + a.id + '"> ' + a.bankName + " · " + a.accountName + "</label>").join("")
+          ? list.map(function (a) {
+              const accent = a.paymentMethod === "رمز ارز" ? "crypto" : "card";
+              return '<div class="acct-card ' + accent + '" data-rate="' + (a.rate || 0) + '" onclick="selectCard(this)">' +
+                '<input type="radio" name="bankAccountId" value="' + a.id + '" class="acct-radio">' +
+                '<div class="acct-head"><span class="badge">' + a.paymentMethod + '</span><strong>' + a.bankName + '</strong></div>' +
+                '<div class="acct-name">' + a.accountName + '</div>' +
+                '<div class="acct-num"><span>' + a.accountNumber + '</span>' +
+                '<button type="button" class="copy" onclick="event.stopPropagation();copyText(this.dataset.copy)" data-copy="' + a.accountNumber + '">کپی</button></div>' +
+                (a.iban ? '<div class="acct-row"><span>IBAN</span><span>' + a.iban + '</span><button type="button" class="copy" onclick="event.stopPropagation();copyText(this.dataset.copy)" data-copy="' + a.iban + '">کپی</button></div>' : '') +
+                '<div class="acct-equiv">معادل: <span class="equiv">0</span> <span class="cur">' + (a.currencyName || a.currencyCode || a.currency) + '</span></div>' +
+                '<button type="button" class="pay" onclick="event.stopPropagation();pay(\\'' + a.id + '\\')">پرداخت</button>' +
+                '</div>';
+            }).join("")
           : '<p class="muted">حسابی برای این روش پرداخت وجود ندارد.</p>';
       }
-      async function create() {
+      async function pay(id) {
         const amount = $("amount").value;
-        const selected = document.querySelector('input[name="bankAccountId"]:checked');
         if (!amount) { alert("مبلغ را وارد کنید"); return; }
-        if (!selected) { alert("یک حساب را انتخاب کنید"); return; }
-        const res = await fetch("/api/topup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amount, bankAccountId: selected.value }) });
-        if (res.ok) { const data = await res.json(); location.href = "/topup/" + data.id; }
-        else alert(await res.text());
+        if (!/^[0-9]+$/.test(amount)) { alert("مبلغ باید عدد صحیح باشد"); return; }
+        if (Number(amount) > 100) { alert("حداکثر مبلغ ۱۰۰ دلار است"); return; }
+        location.href = "/topup/pay?amount=" + encodeURIComponent(amount) + "&bankAccountId=" + id;
       }
       renderAccounts();
     </script>`,
@@ -526,19 +767,16 @@ export function topupPage(
   );
 }
 
-export function topupPaymentPage(
-  request: TopupRequest,
-  accounts: TopupAccount[],
-): string {
+export function topupPaymentPage(request: TopupRequest, accounts: TopupAccount[]): string {
   const rows = accounts.length
     ? accounts
         .map(
           (a) => `<tr>
-            <td>${a.bankName}</td>
-            <td>${a.accountName}</td>
-            <td>${a.accountNumber}</td>
-            <td class="muted">${a.iban ?? ""}</td>
-            <td class="muted">${a.swift ?? ""}</td>
+            <td>${esc(a.bankName)}</td>
+            <td>${esc(a.accountName)}</td>
+            <td>${esc(a.accountNumber)}</td>
+            <td class="muted">${esc(a.iban ?? "")}</td>
+            <td class="muted">${esc(a.swift ?? "")}</td>
           </tr>`,
         )
         .join("")
@@ -551,22 +789,22 @@ export function topupPaymentPage(
 
   return layout(
     "پرداخت",
-    `<p><a href="/topup">← بازگشت</a></p>
-    <div class="card">
-      <h1>پرداخت ${Number(request.amount).toFixed(6)} ${request.currency}</h1>
-      <p class="muted">کد پیگیری: <strong>${request.referenceCode}</strong></p>
+    `<div class="card">
+      <h1>پرداخت ${fmt(request.amount)} ${esc(request.currency)}</h1>
+      <p class="muted">کد پیگیری: <strong>${esc(request.referenceCode)}</strong></p>
       <div class="table-wrap">
       <table>
         <thead><tr><th>بانک</th><th>نام صاحب حساب</th><th>شماره کارت / حساب</th><th>IBAN</th><th>SWIFT</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>
-      ${descriptions ? `<p style="white-space:pre-wrap">${descriptions}</p>` : ""}
+      ${descriptions ? `<p style="white-space:pre-wrap">${esc(descriptions)}</p>` : ""}
       ${
         request.paidAt
           ? `<p class="muted">وضعیت: در انتظار بررسی پرداخت</p>`
           : `<button type="button" onclick="claim()">پرداخت کردم، بررسی</button>`
       }
+      <p><a href="/topup">← بازگشت</a></p>
     </div>
     <script>
       async function claim() {
@@ -574,6 +812,33 @@ export function topupPaymentPage(
         if (res.ok) location.href = "/topup"; else alert(await res.text());
       }
     </script>`,
-    true,
+  );
+}
+
+export function topupPayPage(amount: string, account: TopupAccount): string {
+  const copy = (text: string) =>
+    `<button type="button" class="copy" onclick="copyText(this.dataset.copy)" data-copy="${esc(text)}">کپی</button>`;
+  return layout(
+    "پرداخت",
+    `<div class="card">
+      <h1 class="pay-amount">${(account.rate ? Math.round(Number(amount) * Number(account.rate)).toLocaleString("fa-IR") : Number(amount))} ${esc(account.currencyName ?? account.currencyCode ?? account.currency)} (${Number(amount)}$)</h1>
+      ${account.description ? `<div class="pay-desc">${esc(account.description)}</div>` : ""}
+      <div class="acct-head"><span class="badge">${esc(account.paymentMethod)}</span><strong>${esc(account.bankName)}</strong></div>
+      <div class="acct-name">${esc(account.accountName)}</div>
+      <div class="acct-num"><span>${esc(account.accountNumber)}</span>${copy(account.accountNumber)}</div>
+      ${account.iban ? `<div class="acct-row"><span>IBAN</span><span>${esc(account.iban)}</span>${copy(account.iban)}</div>` : ""}
+      <button type="button" onclick="claim()">پرداخت کردم، بررسی</button>
+      <p><a href="/topup">← بازگشت</a></p>
+    </div>
+    <script>
+      function copyText(text) {
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { alert("کپی شد"); });
+        else alert(text);
+      }
+      async function claim() {
+        const res = await fetch("/api/topup/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amount: "${amount}", bankAccountId: "${account.id}" }) });
+        if (res.ok) location.href = "/topup"; else alert(await res.text());
+      }
+    </script>`,
   );
 }

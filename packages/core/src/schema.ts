@@ -234,6 +234,15 @@ export const messages = pgTable("messages", {
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 
+export const currencies = pgTable("currencies", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  rate: numeric("rate", { precision: 20, scale: 6 }).notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const bankAccounts = pgTable("bank_accounts", {
   id: uuid("id").defaultRandom().primaryKey(),
   bankName: text("bank_name").notNull(),
@@ -242,6 +251,7 @@ export const bankAccounts = pgTable("bank_accounts", {
   iban: text("iban"),
   swift: text("swift"),
   currency: text("currency").notNull().default("USD"),
+  currencyId: uuid("currency_id").references(() => currencies.id, { onDelete: "set null" }),
   paymentMethod: text("payment_method").notNull().default("کارت به کارت"),
   description: text("description"),
   enabled: boolean("enabled").notNull().default(true),

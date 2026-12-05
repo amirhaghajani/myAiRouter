@@ -14,6 +14,7 @@ import { registerUsageRoutes } from "./routes/usages";
 import { registerTransactionRoutes } from "./routes/transactions";
 import { registerBankAccountRoutes } from "./routes/bank-accounts";
 import { registerPaymentRoutes } from "./routes/payments";
+import { registerCurrencyRoutes } from "./routes/currencies";
 
 export async function buildApp() {
   await ensureDatabase();
@@ -39,6 +40,7 @@ export async function buildApp() {
   await app.register(registerTransactionRoutes);
   await app.register(registerBankAccountRoutes);
   await app.register(registerPaymentRoutes);
+  await app.register(registerCurrencyRoutes);
 
   return app;
 }

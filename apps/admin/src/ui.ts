@@ -21,13 +21,88 @@ const styles = `
   .inline label { margin:0; }
   .inline input { width:120px; margin:0; }
   .inline button { margin:0; width:auto; }
+  .app { padding-left: 220px; transition: padding-left .2s; }
+  body.menu-hidden .app { padding-left: 0; }
+  .sidebar { position: fixed; top:0; left:0; width:220px; height:100vh; background:#111c33; border-right:1px solid #334155; z-index:20; padding:12px; display:flex; flex-direction:column; transition: transform .2s; }
+  body.menu-hidden .sidebar { transform: translateX(-100%); }
+  .sidebar .brand { display:block; font-weight:700; padding:6px 8px; color:#e2e8f0; text-decoration:none; }
+  .sidebar nav { display:flex; flex-direction:column; gap:2px; margin-top:8px; }
+  .sidebar nav a { padding:8px 10px; border-radius:8px; color:#94a3b8; text-decoration:none; font-size:14px; }
+  .sidebar nav a:hover { background:#1e293b; color:#e2e8f0; }
+  .sidebar nav a.active { background:#1e293b; color:#93c5fd; }
+  .topbar { position: sticky; top:0; z-index:30; display:flex; align-items:center; gap:10px; padding:8px 12px; background:rgba(15,23,42,.92); border-bottom:1px solid #334155; }
+  .menu-btn { background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:8px; width:38px; height:38px; padding:0; font-size:18px; margin:0; }
+  .overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:19; }
+  .side-logout { margin-top:auto; padding-top:12px; }
+  .side-logout button { width:100%; margin:0; }
+  @media (max-width:720px) {
+    .app { padding-left:0; }
+    .sidebar { transform: translateX(-100%); box-shadow:8px 0 24px rgba(0,0,0,.4); }
+    body.menu-open .sidebar { transform:translateX(0); }
+    body.menu-open .overlay { display:block; }
+    .wrap { margin:16px auto; padding:0 12px; }
+    .card { padding:16px; }
+  }
 `;
 
-export function layout(title: string, body: string, wide = false): string {
+const navItems: [string, string][] = [
+  ["/", "Dashboard"],
+  ["/providers", "Providers"],
+  ["/models", "Models"],
+  ["/users", "Users"],
+  ["/usages", "Usages"],
+  ["/transactions", "Transactions"],
+  ["/bank-accounts", "Bank accounts"],
+  ["/currencies", "Currencies"],
+  ["/payments", "Payments"],
+];
+
+export function layout(title: string, body: string, wide = false, nav = true): string {
+  const active = navItems.find(([, label]) => label === title)?.[0];
+  const links = navItems
+    .map(
+      ([href, label]) =>
+        `<a href="${href}"${href === active ? ' class="active"' : ""}>${label}</a>`,
+    )
+    .join("");
+  const content = nav
+    ? `<div class="app">
+        <aside class="sidebar" id="sidebar">
+          <a class="brand" href="/">AI Router</a>
+          <nav>${links}</nav>
+          <form method="post" action="/logout" class="side-logout"><button type="submit">Log out</button></form>
+        </aside>
+        <div class="overlay" id="overlay"></div>
+        <header class="topbar">
+          <button class="menu-btn" id="menuBtn" aria-label="Toggle menu">☰</button>
+          <a class="brand" href="/">AI Router</a>
+        </header>
+        <div class="wrap${wide ? " wide" : ""}">${body}</div>
+      </div>`
+    : `<div class="wrap${wide ? " wide" : ""}">${body}</div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Admin</title><style>${styles}</style></head>
-<body><div class="wrap${wide ? " wide" : ""}">${body}</div>
+<body>${content}
+<script>
+(function () {
+  var b = document.getElementById("menuBtn"), o = document.getElementById("overlay"), body = document.body;
+  if (b) {
+    if (localStorage.getItem("menu") === "hidden") body.classList.add("menu-hidden");
+    b.addEventListener("click", function () {
+      if (window.innerWidth <= 720) body.classList.toggle("menu-open");
+      else {
+        body.classList.toggle("menu-hidden");
+        localStorage.setItem("menu", body.classList.contains("menu-hidden") ? "hidden" : "shown");
+      }
+    });
+    if (o) o.addEventListener("click", function () { body.classList.remove("menu-open"); });
+    document.querySelectorAll(".sidebar nav a").forEach(function (a) {
+      a.addEventListener("click", function () { body.classList.remove("menu-open"); });
+    });
+  }
+})();
+</script>
 <script>document.querySelectorAll('time[data-iso]').forEach(function(el){el.textContent=new Date(el.dataset.iso).toLocaleString();});</script>
 </body></html>`;
 }
@@ -46,6 +121,8 @@ export function loginPage(error: boolean): string {
         <button type="submit">Log in</button>
       </form>
     </div>`,
+    false,
+    false,
   );
 }
 
@@ -621,12 +698,18 @@ export type BankAccountRow = {
   iban: string | null;
   swift: string | null;
   currency: string;
+  currencyId: string | null;
+  currencyCode: string | null;
+  rate: string | null;
   paymentMethod: string;
   description: string | null;
   enabled: boolean;
 };
 
-export function bankAccountsPage(items: BankAccountRow[]): string {
+export function bankAccountsPage(
+  items: BankAccountRow[],
+  currencies: { id: string; code: string; name: string }[],
+): string {
   const rows = items.length
     ? items
         .map(
@@ -635,12 +718,12 @@ export function bankAccountsPage(items: BankAccountRow[]): string {
             <td>${b.accountName}</td>
             <td>${b.accountNumber}</td>
             <td class="muted">${b.iban ?? ""}</td>
-            <td>${b.currency}</td>
+            <td>${b.currencyCode ?? b.currency}${b.rate ? ` (1$= ${Number(b.rate)})` : ""}</td>
             <td>${b.paymentMethod}</td>
             <td class="muted">${b.description ?? ""}</td>
             <td>${b.enabled ? "yes" : "no"}</td>
             <td>
-            <button type="button" onclick="openEdit(this)" data-id="${b.id}" data-bank="${b.bankName}" data-account="${b.accountName}" data-number="${b.accountNumber}" data-iban="${b.iban ?? ""}" data-swift="${b.swift ?? ""}" data-currency="${b.currency}" data-payment="${b.paymentMethod}" data-description="${b.description ?? ""}" data-enabled="${b.enabled}">Edit</button>
+            <button type="button" onclick="openEdit(this)" data-id="${b.id}" data-bank="${b.bankName}" data-account="${b.accountName}" data-number="${b.accountNumber}" data-iban="${b.iban ?? ""}" data-swift="${b.swift ?? ""}" data-currency="${b.currency}" data-currency-id="${b.currencyId ?? ""}" data-payment="${b.paymentMethod}" data-description="${b.description ?? ""}" data-enabled="${b.enabled}">Edit</button>
             <form method="post" action="/bank-accounts/${b.id}/delete" onsubmit="return confirm('Delete account?')"><button type="submit">Delete</button></form>
           </td>
           </tr>`,
@@ -677,7 +760,9 @@ export function bankAccountsPage(items: BankAccountRow[]): string {
         <label for="swift">SWIFT</label>
         <input id="swift" name="swift">
         <label for="currency">Currency</label>
-        <input id="currency" name="currency" value="USD" maxlength="20" required>
+        <select id="currency" name="currencyId" required>
+          ${currencies.map((c) => `<option value="${c.id}">${c.name} (${c.code})</option>`).join("")}
+        </select>
         <label for="paymentMethod">Payment method</label>
         <select id="paymentMethod" name="paymentMethod">
           <option value="کارت به کارت">کارت به کارت</option>
@@ -702,7 +787,7 @@ export function bankAccountsPage(items: BankAccountRow[]): string {
         f.action = "/bank-accounts";
         f.reset();
         document.getElementById("bankDialogTitle").textContent = "Add account";
-        document.getElementById("currency").value = "USD";
+        document.getElementById("currency").selectedIndex = 0;
         document.getElementById("bankDialog").showModal();
       }
       function openEdit(btn) {
@@ -714,13 +799,69 @@ export function bankAccountsPage(items: BankAccountRow[]): string {
         document.getElementById("accountNumber").value = btn.dataset.number;
         document.getElementById("iban").value = btn.dataset.iban;
         document.getElementById("swift").value = btn.dataset.swift;
-        document.getElementById("currency").value = btn.dataset.currency;
+        document.getElementById("currency").value = btn.dataset.currencyId;
         document.getElementById("paymentMethod").value = btn.dataset.payment;
         document.getElementById("description").value = btn.dataset.description;
         document.getElementById("enabled").value = btn.dataset.enabled;
         document.getElementById("bankDialog").showModal();
       }
     </script>`,
+    true,
+  );
+}
+
+export type CurrencyRow = {
+  id: string;
+  code: string;
+  name: string;
+  rate: string;
+  enabled: boolean;
+};
+
+export function currenciesPage(items: CurrencyRow[]): string {
+  const rows = items.length
+    ? items
+        .map(
+          (c) => `<tr>
+            <td>${c.code}</td>
+            <td>${c.name}</td>
+            <td>1$ = ${Number(c.rate)}</td>
+            <td>${c.enabled ? "yes" : "no"}</td>
+            <td><form method="post" action="/currencies/${c.id}/delete" onsubmit="return confirm('Delete currency?')"><button type="submit">Delete</button></form></td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="5" class="muted">No currencies yet.</td></tr>`;
+
+  return layout(
+    "Currencies",
+    `<div class="card">
+      <h1>Currencies</h1>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Code</th><th>Name</th><th>Rate (per 1 USD)</th><th>Enabled</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      </div>
+      <p><a href="/">← Dashboard</a></p>
+    </div>
+    <div class="card">
+      <h2>Add currency</h2>
+      <form method="post" action="/currencies">
+        <label for="code">Code</label>
+        <input id="code" name="code" placeholder="IRR" required>
+        <label for="name">Name</label>
+        <input id="name" name="name" placeholder="ریال" required>
+        <label for="rate">Rate (units per 1 USD)</label>
+        <input id="rate" name="rate" type="number" step="0.000001" min="0" required>
+        <label for="enabled">Enabled</label>
+        <select id="enabled" name="enabled">
+          <option value="true">true</option>
+          <option value="false">false</option>
+        </select>
+        <button type="submit">Add</button>
+      </form>
+    </div>`,
     true,
   );
 }
@@ -736,15 +877,23 @@ export type PaymentRow = {
   creditedAmount: string | null;
   note: string | null;
   createdAt: Date;
+  currencyCode: string | null;
+  currencyName: string | null;
+  rate: string | null;
 };
 
 export function paymentsPage(items: PaymentRow[]): string {
   const rows = items.length
     ? items
-        .map(
-          (p) => `<tr>
+        .map((p) => {
+          const rate = p.rate ? Number(p.rate) : 0;
+          const equiv = rate ? Math.round(Number(p.amount) * rate).toLocaleString("fa-IR") : "";
+          const amountText = equiv
+            ? `${equiv} ${p.currencyName ?? p.currencyCode ?? ""} (${Number(p.amount).toFixed(6)}$)`
+            : `${Number(p.amount).toFixed(6)} ${p.currency}`;
+          return `<tr>
             <td>${p.userEmail}</td>
-            <td>${Number(p.amount).toFixed(6)} ${p.currency}</td>
+            <td>${amountText}</td>
             <td>${p.referenceCode}</td>
             <td>${p.status}</td>
             <td class="muted">${p.paidAt ? p.paidAt.toISOString() : "—"}</td>
@@ -763,8 +912,8 @@ export function paymentsPage(items: PaymentRow[]): string {
                   : `<span class="muted">${p.creditedAmount ? Number(p.creditedAmount).toFixed(6) : ""} ${p.note ?? ""}</span>`
               }
             </td>
-          </tr>`,
-        )
+          </tr>`;
+        })
         .join("")
     : `<tr><td colspan="6" class="muted">No payment requests.</td></tr>`;
 

@@ -53,43 +53,30 @@ describe("user top-up", () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("شارژ حساب");
 
-    const created = await app.inject({
-      method: "POST",
-      url: "/api/topup",
+    const payPage = await app.inject({
+      method: "GET",
+      url: `/topup/pay?amount=5&bankAccountId=${accountId}`,
       headers: { cookie },
-      payload: { amount: "5", bankAccountId: accountId },
     });
-    const request = created.json() as { id: string; referenceCode: string };
-    expect(request.referenceCode).toMatch(/^AIR-/);
+    expect(payPage.statusCode).toBe(200);
+    expect(payPage.body).toContain("پرداخت کردم، بررسی");
 
     const beforeClaim = await app.inject({ method: "GET", url: "/topup", headers: { cookie } });
-    expect(beforeClaim.body).not.toContain(request.referenceCode);
-
-    const paymentPage = await app.inject({
-      method: "GET",
-      url: `/topup/${request.id}`,
-      headers: { cookie },
-    });
-    expect(paymentPage.statusCode).toBe(200);
-    expect(paymentPage.body).toContain("پرداخت کردم، بررسی");
+    expect(beforeClaim.body).toContain("درخواستی وجود ندارد");
 
     const claim = await app.inject({
       method: "POST",
-      url: `/api/topup/${request.id}/claim`,
+      url: "/api/topup/claim",
       headers: { cookie },
+      payload: { amount: "5", bankAccountId: accountId },
     });
+    const request = claim.json() as { id: string; referenceCode: string };
     expect(claim.statusCode).toBe(200);
+    expect(request.referenceCode).toMatch(/^AIR-/);
 
     const afterClaim = await app.inject({ method: "GET", url: "/topup", headers: { cookie } });
     expect(afterClaim.body).toContain(request.referenceCode);
     expect(afterClaim.body).toContain("در انتظار بررسی پرداخت");
-
-    const duplicate = await app.inject({
-      method: "POST",
-      url: `/api/topup/${request.id}/claim`,
-      headers: { cookie },
-    });
-    expect(duplicate.statusCode).toBe(409);
     await app.close();
   });
 
@@ -98,9 +85,9 @@ describe("user top-up", () => {
     const cookie = await login(app);
     const res = await app.inject({
       method: "POST",
-      url: "/api/topup",
+      url: "/api/topup/claim",
       headers: { cookie },
-      payload: { amount: "-1" },
+      payload: { amount: "101", bankAccountId: accountId },
     });
     expect(res.statusCode).toBe(400);
     await app.close();

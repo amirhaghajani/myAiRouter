@@ -2,6 +2,7 @@ import {
   createBankAccount,
   deleteBankAccount,
   listBankAccounts,
+  listCurrencies,
   updateBankAccount,
 } from "@ai-router/core/payments";
 import type { FastifyInstance } from "fastify";
@@ -15,11 +16,7 @@ const schema = z.object({
   accountNumber: z.string().trim().min(1, "account number is required"),
   iban: z.string().trim().optional(),
   swift: z.string().trim().optional(),
-  currency: z
-    .string()
-    .trim()
-    .transform((v) => v || "USD")
-    .refine((v) => v.length >= 1 && v.length <= 20, "currency must be 1-20 chars"),
+  currencyId: z.string().uuid("currency is required"),
   paymentMethod: z
     .enum(["کارت به کارت", "رمز ارز"])
     .default("کارت به کارت"),
@@ -32,7 +29,8 @@ const schema = z.object({
 
 export async function registerBankAccountRoutes(app: FastifyInstance) {
   app.get("/bank-accounts", { preHandler: requireAdmin }, async (_req, reply) => {
-    reply.type("text/html").send(bankAccountsPage(await listBankAccounts()));
+    const [accounts, currencies] = await Promise.all([listBankAccounts(), listCurrencies()]);
+    reply.type("text/html").send(bankAccountsPage(accounts, currencies));
   });
 
   app.post("/bank-accounts", { preHandler: requireAdmin }, async (req, reply) => {
@@ -43,7 +41,12 @@ export async function registerBankAccountRoutes(app: FastifyInstance) {
         .send({ error: "Invalid input", details: parsed.error.flatten().fieldErrors });
       return;
     }
-    await createBankAccount(parsed.data);
+    const currency = (await listCurrencies()).find((c) => c.id === parsed.data.currencyId);
+    if (!currency) {
+      reply.code(400).send({ error: "currency not found" });
+      return;
+    }
+    await createBankAccount({ ...parsed.data, currency: currency.code });
     reply.redirect("/bank-accounts");
   });
 
@@ -56,7 +59,12 @@ export async function registerBankAccountRoutes(app: FastifyInstance) {
         .send({ error: "Invalid input", details: parsed.error.flatten().fieldErrors });
       return;
     }
-    await updateBankAccount(id, parsed.data);
+    const currency = (await listCurrencies()).find((c) => c.id === parsed.data.currencyId);
+    if (!currency) {
+      reply.code(400).send({ error: "currency not found" });
+      return;
+    }
+    await updateBankAccount(id, { ...parsed.data, currency: currency.code });
     reply.redirect("/bank-accounts");
   });
 
