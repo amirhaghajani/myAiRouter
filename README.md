@@ -177,6 +177,32 @@ sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
 0 3 * * * pg_dump -U airouter ai_router | gzip > /var/backups/ai_router_$(date +\%F).sql.gz
 ```
 
+## Updating production
+`git pull` alone is not enough. Run:
+
+```bash
+cd /opt/ai-router
+sudo -u airouter git pull
+
+# only if pnpm-lock.yaml changed:
+sudo -u airouter pnpm install --frozen-lockfile
+
+# schema changes (new columns/tables):
+sudo -u airouter pnpm migrate
+
+# restart both services:
+sudo systemctl restart ai-router-admin ai-router-user
+
+# verify:
+curl -sf 127.0.0.1:3001/health && curl -sf 127.0.0.1:3002/health
+```
+
+- `pnpm migrate` is idempotent; existing data is preserved.
+- Restart is required (no hot reload in production).
+- If `.env` changed (JWT_SECRET, ENCRYPTION_KEY, SMTP), restart is mandatory.
+- If Nginx config changed: `sudo nginx -t && sudo systemctl reload nginx`.
+- No need to seed again; seed is only for the initial admin/user.
+
 ## Operations
 - Logs: `journalctl -u ai-router-user -f`
 - Restart: `sudo systemctl restart ai-router-admin ai-router-user`
