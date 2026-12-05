@@ -84,7 +84,10 @@ export async function registerChatRoutes(app: FastifyInstance) {
         return;
       }
 
-      const conv = await getConversation(req.user.sub, id);
+const q = req.query as { before?: string } | undefined;
+    const parsedBefore = q?.before ? new Date(q.before) : undefined;
+    const before = parsedBefore && !Number.isNaN(parsedBefore.getTime()) ? parsedBefore : undefined;
+    const conv = await getConversation(req.user.sub, id, before, 20);
       if (!conv) {
         reply.code(404).send({ error: "not found" });
         return;

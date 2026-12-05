@@ -541,6 +541,9 @@ export function chatPage(models: string[]): string {
     <script>
       const $ = (id) => document.getElementById(id);
       let convId = null;
+      let oldest = null;
+      let hasMore = false;
+      let loading = false;
       const esc = (s) => (s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       async function loadConvs() {
         const res = await fetch("/api/conversations");
@@ -562,8 +565,26 @@ export function chatPage(models: string[]): string {
         const data = await res.json();
         $("model").value = data.conversation.clientModelName;
         $("msgs").innerHTML = data.messages.map(renderMsg).join("");
+        oldest = data.messages.length ? data.messages[0].createdAt : null;
+        hasMore = !!data.hasMore;
         $("msgs").scrollTop = $("msgs").scrollHeight;
       }
+      async function loadOlder() {
+        if (!convId || !hasMore || loading || !oldest) return;
+        loading = true;
+        const prevHeight = $("msgs").scrollHeight;
+        const prevTop = $("msgs").scrollTop;
+        const res = await fetch("/api/conversations/" + convId + "?before=" + encodeURIComponent(oldest));
+        const data = await res.json();
+        $("msgs").insertAdjacentHTML("afterbegin", data.messages.map(renderMsg).join(""));
+        if (data.messages.length) oldest = data.messages[0].createdAt;
+        hasMore = !!data.hasMore;
+        $("msgs").scrollTop = prevTop + ($("msgs").scrollHeight - prevHeight);
+        loading = false;
+      }
+      $("msgs").addEventListener("scroll", function () {
+        if ($("msgs").scrollTop <= 40) loadOlder();
+      });
       function renderMsg(m) {
         const cls = m.role === "user" ? "user" : "assistant";
         let meta = "";

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, lt } from "drizzle-orm";
 import { db } from "./db";
 import { conversations, messages, requests } from "./schema";
 
@@ -18,7 +18,12 @@ export async function createConversation(userId: string, clientModelName: string
   return row;
 }
 
-export async function getConversation(userId: string, id: string) {
+export async function getConversation(
+  userId: string,
+  id: string,
+  before?: Date,
+  limit = 20,
+) {
   const [conversation] = await db
     .select()
     .from(conversations)
@@ -26,8 +31,8 @@ export async function getConversation(userId: string, id: string) {
     .limit(1);
   if (!conversation) return null;
 
-  const rows = await listMessagesWithUsage(id);
-  return { conversation, messages: rows };
+  const rows = await listMessagesWithUsage(id, before, limit);
+  return { conversation, messages: rows, hasMore: rows.length === limit };
 }
 
 export type MessageWithUsage = {
@@ -44,8 +49,10 @@ export type MessageWithUsage = {
 
 export async function listMessagesWithUsage(
   conversationId: string,
+  before?: Date,
+  limit = 20,
 ): Promise<MessageWithUsage[]> {
-  return db
+  const rows = await db
     .select({
       id: messages.id,
       role: messages.role,
@@ -59,8 +66,15 @@ export async function listMessagesWithUsage(
     })
     .from(messages)
     .leftJoin(requests, eq(messages.requestId, requests.id))
-    .where(eq(messages.conversationId, conversationId))
-    .orderBy(asc(messages.createdAt));
+    .where(
+      before
+        ? and(eq(messages.conversationId, conversationId), lt(messages.createdAt, before))
+        : eq(messages.conversationId, conversationId),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(limit);
+
+  return rows.reverse();
 }
 
 export async function addMessage(
