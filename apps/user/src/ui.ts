@@ -67,6 +67,15 @@ const styles = `
   .pay-desc { font-size:16px; font-weight:500; color:#E6EDF7; background:rgba(45,212,191,.08); border:1px solid #24365C; padding:12px; border-radius:10px; margin:0 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; }
   .acct-equiv { margin-top:8px; font-size:13px; color:#5EEAD4; font-variant-numeric: tabular-nums; }
   .pay-amount { font-size:30px; font-weight:800; color:#2DD4BF; font-variant-numeric: tabular-nums; }
+  .charts { display:grid; grid-template-columns: repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
+  .charts canvas { max-height:240px; }
+  .filters { display:flex; justify-content:center; gap:8px; margin:12px 0; flex-wrap:wrap; }
+  .filters a { padding:6px 12px; border:1px solid #24365C; border-radius:8px; }
+  .filters a.active { background:#1B2A4A; color:#2DD4BF; }
+  .card { position:relative; }
+  .links { position:absolute; top:16px; left:16px; display:flex; flex-direction:column; gap:6px; }
+  .links a { display:block; padding:8px 12px; background:#0F1A2E; border:1px solid #24365C; border-radius:8px; }
+  .links a:hover { border-color:#2DD4BF; }
   table { width:100%; border-collapse: collapse; margin-top: 12px; }
   th, td { text-align:right; padding:8px; border-bottom:1px solid #334155; font-size:14px; font-variant-numeric: tabular-nums; }
   .table-wrap { max-width:100%; }
@@ -230,11 +239,12 @@ export function layout(title: string, body: string, wide = false, nav = true): s
 </body></html>`;
 }
 
-export function loginPage(error: boolean): string {
+export function loginPage(error: boolean, registered = false): string {
   return layout(
     "ورود",
     `<div class="card">
       <h1>ورود</h1>
+      ${registered ? '<div class="error" style="color:#86efac">ثبت‌نام انجام شد. اکنون وارد شوید.</div>' : ""}
       ${error ? '<div class="error">ایمیل یا رمز عبور نامعتبر است.</div>' : ""}
       <form method="post" action="/login">
         <label for="email">ایمیل</label>
@@ -243,7 +253,27 @@ export function loginPage(error: boolean): string {
         <input id="password" name="password" type="password" autocomplete="current-password" required>
         <button type="submit">ورود</button>
       </form>
-      <p class="muted">ثبت‌نام به‌زودی فعال می‌شود.</p>
+      <p class="muted">حساب ندارید؟ <a href="/register">ثبت‌نام</a></p>
+    </div>`,
+    false,
+    false,
+  );
+}
+
+export function registerPage(error?: string): string {
+  return layout(
+    "ثبت‌نام",
+    `<div class="card">
+      <h1>ثبت‌نام</h1>
+      ${error ? `<div class="error">${esc(error)}</div>` : ""}
+      <form method="post" action="/register">
+        <label for="email">ایمیل</label>
+        <input id="email" name="email" type="email" autocomplete="username" required>
+        <label for="password">رمز عبور</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+        <button type="submit">ثبت‌نام</button>
+      </form>
+      <p class="muted">حساب دارید؟ <a href="/login">ورود</a></p>
     </div>`,
     false,
     false,
@@ -358,7 +388,15 @@ export function walletPage(user: {
   );
 }
 
-export function dashboardPage(user: { email: string; balance: string }): string {
+export function dashboardPage(
+  user: { email: string; balance: string },
+  period = "month",
+): string {
+  const periods: [string, string][] = [
+    ["week", "هفته"],
+    ["month", "ماه"],
+    ["year", "سال"],
+  ];
   return layout(
     "داشبورد",
     `<div class="card">
@@ -366,14 +404,67 @@ export function dashboardPage(user: { email: string; balance: string }): string 
       <p class="muted">کاربر: <strong>${esc(user.email)}</strong></p>
       <p class="muted">موجودی</p>
       <div class="balance">${fmt(user.balance)}</div>
+      <div class="links">
+        <a href="/wallet">پرداخت</a>
+        <a href="/chat">گفتگو</a>
+      </div>
+      <div class="filters">
+        ${periods
+          .map(
+            ([value, label]) =>
+              `<a href="/?period=${value}" class="${value === period ? "active" : ""}">${label}</a>`,
+          )
+          .join("")}
+      </div>
     </div>
-    <div class="grid">
-      <a href="/chat">گفتگو</a>
-      <a href="/keys">کلیدهای API</a>
-      <a href="/topup">شارژ حساب</a>
-      <a href="/wallet">پرداخت و مصرف</a>
-      <a href="/models">مدل‌های موجود</a>
-    </div>`,
+    <div class="card">
+      <div class="charts">
+        <div><h2>مصرف به تفکیک مدل</h2><canvas id="modelChart"></canvas></div>
+        <div><h2>مصرف به تفکیک کلید</h2><canvas id="keyChart"></canvas></div>
+        <div><h2>وب‌چت / API</h2><canvas id="surfaceChart"></canvas></div>
+      </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+      const colors = ["#2DD4BF", "#F5B841", "#60A5FA", "#F472B6", "#A78BFA", "#34D399"];
+      function makeChart(id, stats, type) {
+        const el = document.getElementById(id);
+        if (!el || !window.Chart) return;
+        const clean = stats.filter(function (x) { return x && x.label !== undefined && x.label !== null; });
+        new Chart(el, {
+          type: type,
+          data: {
+            labels: clean.map(function (x) {
+              return type === "doughnut"
+                ? String(x.label) + " (" + (Number(x.value) || 0).toFixed(6) + ")"
+                : String(x.label);
+            }),
+            datasets: [{
+              label: "مصرف",
+              data: clean.map(function (x) { return Number(x.value) || 0; }),
+              backgroundColor: colors,
+              borderColor: "#0F1A2E",
+              borderWidth: 2
+            }]
+          },
+          options: {
+            plugins: { legend: { labels: { color: "#E6EDF7" } } },
+            scales: type === "bar" ? {
+              x: { ticks: { color: "#94A3BF" } },
+              y: { ticks: { color: "#94A3BF" } }
+            } : undefined
+          }
+        });
+      }
+      fetch("/api/usage/stats?period=${period}")
+        .then(function (r) { return r.json(); })
+        .then(function (s) {
+          makeChart("modelChart", s.byModel, "doughnut");
+          makeChart("keyChart", s.byKey, "doughnut");
+          makeChart("surfaceChart", s.bySurface, "doughnut");
+        });
+    </script>`,
+    true,
   );
 }
 
@@ -840,5 +931,29 @@ export function topupPayPage(amount: string, account: TopupAccount): string {
         if (res.ok) location.href = "/topup"; else alert(await res.text());
       }
     </script>`,
+  );
+}
+
+export function verifyPage(email: string, error?: string): string {
+  return layout(
+    "تایید ایمیل",
+    `<div class="card">
+      <h1>تایید ایمیل</h1>
+      <p class="muted">کد ارسال‌شده به <strong>${esc(email)}</strong> را وارد کنید.</p>
+      ${error ? `<div class="error">${esc(error)}</div>` : ""}
+      <form method="post" action="/verify">
+        <label for="email">ایمیل</label>
+        <input id="email" name="email" type="email" value="${esc(email)}" required>
+        <label for="code">کد</label>
+        <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required>
+        <button type="submit">تایید</button>
+      </form>
+      <form method="post" action="/verify/resend">
+        <input type="hidden" name="email" value="${esc(email)}">
+        <button type="submit">ارسال دوباره کد</button>
+      </form>
+    </div>`,
+    false,
+    false,
   );
 }

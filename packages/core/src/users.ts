@@ -17,6 +17,7 @@ export async function createUser(input: {
   email: string;
   password: string;
   isAdmin?: boolean;
+  emailVerified?: boolean;
 }) {
   const rows = await db
     .insert(users)
@@ -24,6 +25,7 @@ export async function createUser(input: {
       email: input.email,
       passwordHash: hashPassword(input.password),
       isAdmin: input.isAdmin ?? false,
+      emailVerified: input.emailVerified ?? true,
     })
     .returning();
   return rows[0];

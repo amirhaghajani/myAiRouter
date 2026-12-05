@@ -33,6 +33,10 @@ const schema = z.object({
   USER_PORT: z.coerce.number().int().positive().default(3002),
   SMTP_URL: z.string().optional(),
   ADMIN_ALERT_EMAIL: z.string().optional(),
+  REQUIRE_EMAIL_VERIFICATION: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
 });
 
 export const config = schema.parse(process.env);

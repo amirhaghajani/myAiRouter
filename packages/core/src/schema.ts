@@ -9,6 +9,7 @@ export const users = pgTable("users", {
     .default("0"),
   isAdmin: boolean("is_admin").notNull().default(false),
   status: text("status").notNull().default("active"),
+  emailVerified: boolean("email_verified").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -66,6 +67,19 @@ export type User = typeof users.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type Provider = typeof providers.$inferSelect;
 export type ProviderModel = typeof providerModels.$inferSelect;
+
+export const emailCodes = pgTable("email_codes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull(),
+  consumed: boolean("consumed").notNull().default(false),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type EmailCode = typeof emailCodes.$inferSelect;
 
 export const providerModelCostHistory = pgTable("provider_model_cost_history", {
   id: uuid("id").defaultRandom().primaryKey(),

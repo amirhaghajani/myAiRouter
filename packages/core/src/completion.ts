@@ -242,6 +242,48 @@ export async function listUserRequests(userId: string): Promise<UserRequestSumma
     .orderBy(desc(requests.createdAt));
 }
 
+export type UsageStat = { label: string; value: number; requests: number };
+export type UsageStats = {
+  period: string;
+  totalSpent: number;
+  totalRequests: number;
+  byModel: UsageStat[];
+  byKey: UsageStat[];
+  bySurface: UsageStat[];
+};
+
+export async function getUserUsageStats(
+  userId: string,
+  period: string,
+): Promise<UsageStats> {
+  const days = period === "week" ? 7 : period === "year" ? 365 : 30;
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const rows = (await listUserRequests(userId)).filter(
+    (r) => r.createdAt >= since && r.status === "completed",
+  );
+
+  const aggregate = (key: (r: (typeof rows)[number]) => string): UsageStat[] => {
+    const map = new Map<string, UsageStat>();
+    for (const r of rows) {
+      const label = String(key(r) || "—");
+      const current = map.get(label) ?? { label, value: 0, requests: 0 };
+      current.value += Number(r.actualSell);
+      current.requests += 1;
+      map.set(label, current);
+    }
+    return [...map.values()].sort((a, b) => b.value - a.value);
+  };
+
+  return {
+    period,
+    totalSpent: rows.reduce((acc, r) => acc + Number(r.actualSell), 0),
+    totalRequests: rows.length,
+    byModel: aggregate((r) => r.clientModelName),
+    byKey: aggregate((r) => r.apiKeyName || "گفتگو"),
+    bySurface: aggregate((r) => (r.apiKeyName ? "API" : "گفتگو")),
+  };
+}
+
 export type AdminRequestRow = {
   id: string;
   userEmail: string | null;

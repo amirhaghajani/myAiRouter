@@ -17,3 +17,4 @@ export * from "./completion";
 export * from "./chat";
 export * from "./payments";
 export * from "./notify";
+export * from "./verification";

@@ -23,7 +23,8 @@
     "./completion": "./src/completion.ts",
     "./chat": "./src/chat.ts",
     "./payments": "./src/payments.ts",
-    "./notify": "./src/notify.ts"
+    "./notify": "./src/notify.ts",
+    "./verification": "./src/verification.ts"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
