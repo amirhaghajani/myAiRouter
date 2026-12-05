@@ -213,3 +213,5 @@ curl -sf 127.0.0.1:3001/health && curl -sf 127.0.0.1:3002/health
 - Online card payment gateway (top-ups are manual bank transfer).
 - Multi-tenant organizations and per-key rate limiting.
 - Token-level stream resume (store-then-replay is used).
+- Google OAuth sign-in and admin metrics dashboards.
+- Privacy/NER name anonymization page.
