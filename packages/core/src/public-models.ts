@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "./db";
 import { listAllProviderModels } from "./provider-models";
 import {
+  clientModels,
   providerModelMap,
   providerModels,
   providers,
@@ -170,20 +171,18 @@ export type ClientModel = {
   sellCache: string;
   sellOut: string;
   profitPercent: number;
+  capabilities: string;
 };
 
 export async function listClientCatalog(): Promise<ClientModel[]> {
-  const [models, settings] = await Promise.all([listAllProviderModels(), getPricingSettings()]);
+  const [models, settings, clientRows] = await Promise.all([
+    listAllProviderModels(),
+    getPricingSettings(),
+    db.select().from(clientModels),
+  ]);
   const profit = Number(settings.profitPercent);
 
-  const groups = new Map<
-    string,
-    Pick<
-      (typeof models)[number],
-      "costIn" | "costCache" | "costOut" | "enabled" | "providerStatus" | "status"
-    >[]
-  >();
-
+  const groups = new Map<string, typeof models>();
   for (const m of models) {
     const name = m.clientModelName.trim();
     if (!name || !m.enabled || m.providerStatus !== "active" || m.status !== "active") continue;
@@ -192,16 +191,24 @@ export async function listClientCatalog(): Promise<ClientModel[]> {
     groups.set(name, list);
   }
 
-  return [...groups.entries()]
-    .map(([name, list]) => {
+  return [...groups.keys()]
+    .map((name) => {
+      const c = clientRows.find((row) => row.name === name);
+      if (c && !c.enabled) return null;
+      const list = groups.get(name) ?? [];
       const rates = computeSellRates(list, profit);
+      const supportsText = c ? c.supportsText : true;
+      const supportsImage = c ? c.supportsImage : false;
+      const capabilities = supportsText && supportsImage ? "text+image" : supportsImage ? "image" : "text";
       return {
         name,
         sellIn: rates.sellIn,
         sellCache: rates.sellCache,
         sellOut: rates.sellOut,
         profitPercent: profit,
+        capabilities,
       };
     })
+    .filter((m): m is ClientModel => m !== null)
     .sort((a, b) => a.name.localeCompare(b.name));
 }

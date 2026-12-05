@@ -27,7 +27,9 @@ export async function requireApiAuth(req: FastifyRequest, reply: FastifyReply) {
 export async function registerChatRoutes(app: FastifyInstance) {
   app.get("/chat", { preHandler: requireAuth }, async (req, reply) => {
     const models = await listClientCatalog();
-    reply.type("text/html").send(chatPage(models.map((m) => m.name)));
+    reply
+      .type("text/html")
+      .send(chatPage(models.map((m) => ({ name: m.name, capabilities: m.capabilities }))));
   });
 
   app.get("/api/conversations", { preHandler: requireApiAuth }, async (req, reply) => {

@@ -10,6 +10,7 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
       object: "model",
       created: Math.floor(Date.now() / 1000),
       owned_by: "ai-router",
+        capabilities: i.capabilities,
       sell_in_per_1m: Number(i.sellIn),
       sell_cache_per_1m: Number(i.sellCache),
       sell_out_per_1m: Number(i.sellOut),
@@ -22,10 +23,11 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
     reply.type("text/html").send(
       catalogPage(
         items.map((i) => ({
-          name: i.name,
-          sellIn: i.sellIn,
-          sellCache: i.sellCache,
-          sellOut: i.sellOut,
+name: i.name,
+            sellIn: i.sellIn,
+            sellCache: i.sellCache,
+            sellOut: i.sellOut,
+            capabilities: i.capabilities,
         })),
       ),
     );

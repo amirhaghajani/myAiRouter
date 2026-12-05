@@ -197,6 +197,32 @@ describe("admin models page", () => {
     await app.close();
   });
 
+  it("shows a capability badge", async () => {
+    const app = await buildApp();
+    const cookie = await login(app);
+    await app.inject({
+      method: "POST",
+      url: "/models",
+      headers: { cookie },
+      payload: {
+        providerId: providerA,
+        upstreamModelId: "vision-model",
+        clientModelName: "vision-client",
+        costIn: "1",
+        costCache: "1",
+        costOut: "1",
+        priority: "1",
+        supportsText: "true",
+        supportsImage: "true",
+        enabled: "true",
+        status: "active",
+      },
+    });
+    const page = await app.inject({ method: "GET", url: "/models", headers: { cookie } });
+    expect(page.body).toContain("text+image");
+    await app.close();
+  });
+
   it("forbids anonymous users", async () => {
     const app = await buildApp();
     const res = await app.inject({ method: "GET", url: "/models" });

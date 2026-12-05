@@ -4,6 +4,7 @@ import {
   getProviderModel,
   listProviderModels,
   updateProviderModel,
+  upsertClientModel,
 } from "@ai-router/core/provider-models";
 import { getProvider } from "@ai-router/core/providers";
 import type { FastifyInstance } from "fastify";
@@ -18,6 +19,14 @@ const schema = z.object({
   costOut: z.coerce.number().min(0, "Cost out must be >= 0"),
   priority: z.coerce.number().int("Priority must be an integer"),
   enabled: z.enum(["true", "false"]).transform((v) => v === "true"),
+  supportsText: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  supportsImage: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   status: z.enum(["active", "disabled"]),
 });
 
@@ -68,6 +77,13 @@ export async function registerProviderModelRoutes(app: FastifyInstance) {
         costCache: parsed.data.costCache.toFixed(6),
         costOut: parsed.data.costOut.toFixed(6),
       });
+      if (parsed.data.clientModelName) {
+        await upsertClientModel(
+          parsed.data.clientModelName,
+          parsed.data.supportsText,
+          parsed.data.supportsImage,
+        );
+      }
     } catch (err) {
       if ((err as { code?: string })?.code === "23505") {
         reply
@@ -115,6 +131,13 @@ export async function registerProviderModelRoutes(app: FastifyInstance) {
         costCache: parsed.data.costCache.toFixed(6),
         costOut: parsed.data.costOut.toFixed(6),
       });
+      if (parsed.data.clientModelName) {
+        await upsertClientModel(
+          parsed.data.clientModelName,
+          parsed.data.supportsText,
+          parsed.data.supportsImage,
+        );
+      }
     } catch (err) {
       if ((err as { code?: string })?.code === "23505") {
         reply

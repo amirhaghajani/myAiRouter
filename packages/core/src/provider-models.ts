@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "./db";
-import { providerModelCostHistory, providerModels, providers } from "./schema";
+import { clientModels, providerModelCostHistory, providerModels, providers } from "./schema";
 
 export type ProviderModelInput = {
   upstreamModelId: string;
@@ -9,6 +9,8 @@ export type ProviderModelInput = {
   costCache: string;
   costOut: string;
   priority: number;
+  supportsText?: boolean;
+  supportsImage?: boolean;
   enabled: boolean;
   status: string;
 };
@@ -40,6 +42,8 @@ export type ProviderModelWithProvider = {
   costCache: string;
   costOut: string;
   priority: number;
+  supportsText: boolean;
+  supportsImage: boolean;
   enabled: boolean;
   status: string;
   providerStatus: string;
@@ -57,12 +61,15 @@ export async function listAllProviderModels(): Promise<ProviderModelWithProvider
       costCache: providerModels.costCache,
       costOut: providerModels.costOut,
       priority: providerModels.priority,
+      supportsText: clientModels.supportsText,
+      supportsImage: clientModels.supportsImage,
       enabled: providerModels.enabled,
       status: providerModels.status,
       providerStatus: providers.status,
     })
     .from(providerModels)
     .innerJoin(providers, eq(providerModels.providerId, providers.id))
+    .leftJoin(clientModels, eq(clientModels.name, providerModels.clientModelName))
     .orderBy(
       asc(providerModels.clientModelName),
       asc(providerModels.upstreamModelId),
@@ -82,6 +89,8 @@ export async function createProviderModel(providerId: string, input: ProviderMod
         costCache: input.costCache,
         costOut: input.costOut,
         priority: input.priority,
+        supportsText: input.supportsText ?? true,
+        supportsImage: input.supportsImage ?? false,
         enabled: input.enabled,
         status: input.status,
       })
@@ -109,6 +118,8 @@ export async function updateProviderModel(id: string, input: ProviderModelInput)
         costCache: input.costCache,
         costOut: input.costOut,
         priority: input.priority,
+        supportsText: input.supportsText ?? true,
+        supportsImage: input.supportsImage ?? false,
         enabled: input.enabled,
         status: input.status,
       })
@@ -174,4 +185,18 @@ export async function listRoutableProviderModels(
       ),
     )
     .orderBy(asc(providerModels.priority), asc(providerModels.id));
+}
+
+export async function upsertClientModel(
+  name: string,
+  supportsText: boolean,
+  supportsImage: boolean,
+) {
+  await db
+    .insert(clientModels)
+    .values({ name, supportsText, supportsImage })
+    .onConflictDoUpdate({
+      target: clientModels.name,
+      set: { supportsText, supportsImage },
+    });
 }

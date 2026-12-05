@@ -473,6 +473,7 @@ export type CatalogItem = {
   sellIn: string;
   sellCache: string;
   sellOut: string;
+  capabilities: string;
 };
 
 export function catalogPage(items: CatalogItem[]): string {
@@ -480,7 +481,7 @@ export function catalogPage(items: CatalogItem[]): string {
     ? items
         .map(
           (m) =>
-            `<tr><td>${esc(m.name)}</td><td>${fmt(m.sellIn)}</td><td>${fmt(m.sellCache)}</td><td>${fmt(m.sellOut)}</td></tr>`,
+            `<tr><td>${esc(m.name)} <span class="badge">${esc(m.capabilities)}</span></td><td>${fmt(m.sellIn)}</td><td>${fmt(m.sellCache)}</td><td>${fmt(m.sellOut)}</td></tr>`,
         )
         .join("")
     : `<tr><td colspan="4" class="muted">مدلی موجود نیست.</td></tr>`;
@@ -500,8 +501,10 @@ export function catalogPage(items: CatalogItem[]): string {
   );
 }
 
-export function chatPage(models: string[]): string {
-  const options = models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+export function chatPage(models: { name: string; capabilities: string }[]): string {
+  const options = models
+    .map((m) => `<option value="${esc(m.name)}">${esc(m.name)} · ${esc(m.capabilities)}</option>`)
+    .join("");
   return layout(
     "گفتگو",
     `<style>

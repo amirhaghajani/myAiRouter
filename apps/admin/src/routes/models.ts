@@ -4,6 +4,7 @@ import {
   getProviderModel,
   listAllProviderModels,
   updateProviderModel,
+  upsertClientModel,
 } from "@ai-router/core/provider-models";
 import { getProvider, listProviders } from "@ai-router/core/providers";
 import { getPricingSettings, updateProfitPercent } from "@ai-router/core/settings";
@@ -20,6 +21,14 @@ const modelSchema = z.object({
   costOut: z.coerce.number().min(0, "Cost out must be >= 0"),
   priority: z.coerce.number().int("Priority must be an integer"),
   enabled: z.enum(["true", "false"]).transform((v) => v === "true"),
+  supportsText: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  supportsImage: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   status: z.enum(["active", "disabled"]),
 });
 
@@ -39,6 +48,8 @@ function toValues(data: z.infer<typeof modelSchema>) {
     costCache: data.costCache.toFixed(6),
     costOut: data.costOut.toFixed(6),
     priority: data.priority,
+    supportsText: data.supportsText,
+    supportsImage: data.supportsImage,
     enabled: data.enabled,
     status: data.status,
   };
@@ -90,6 +101,11 @@ export async function registerModelRoutes(app: FastifyInstance) {
 
     try {
       await createProviderModel(parsed.data.providerId, toValues(parsed.data));
+      await upsertClientModel(
+        parsed.data.clientModelName,
+        parsed.data.supportsText,
+        parsed.data.supportsImage,
+      );
     } catch (err) {
       if ((err as { code?: string })?.code === "23505") {
         await renderModels(reply, "That model already exists for this provider.");
@@ -117,6 +133,11 @@ export async function registerModelRoutes(app: FastifyInstance) {
 
     try {
       await updateProviderModel(id, toValues(parsed.data));
+      await upsertClientModel(
+        parsed.data.clientModelName,
+        parsed.data.supportsText,
+        parsed.data.supportsImage,
+      );
     } catch (err) {
       if ((err as { code?: string })?.code === "23505") {
         reply.code(409).send("That model already exists for this provider");

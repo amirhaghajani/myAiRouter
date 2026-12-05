@@ -15,12 +15,15 @@ const styles = `
   table { width:100%; border-collapse: collapse; margin-top: 12px; }
   th, td { text-align:left; padding:8px; border-bottom:1px solid #334155; font-size:14px; vertical-align: middle; }
   select { width:100%; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; }
-  dialog { border:1px solid #334155; border-radius:12px; background:#1e293b; color:#e2e8f0; max-width: 520px; width: 90%; }
+  dialog { border:1px solid #334155; border-radius:12px; background:#1e293b; color:#e2e8f0; max-width: 520px; width: 90%; max-height: 85vh; overflow: auto; }
   dialog::backdrop { background: rgba(0,0,0,0.6); }
   .inline { display:flex; align-items:center; gap:8px; margin: 8px 0 16px; }
   .inline label { margin:0; }
   .inline input { width:120px; margin:0; }
   .inline button { margin:0; width:auto; }
+  .row { display:flex; gap:12px; margin:8px 0; }
+  .chk { display:flex; align-items:center; gap:6px; margin:0; }
+  .chk input { width:auto; margin:0; }
   .app { padding-left: 220px; transition: padding-left .2s; }
   body.menu-hidden .app { padding-left: 0; }
   .sidebar { position: fixed; top:0; left:0; width:220px; height:100vh; background:#111c33; border-right:1px solid #334155; z-index:20; padding:12px; display:flex; flex-direction:column; transition: transform .2s; }
@@ -218,6 +221,8 @@ export type ProviderModelView = {
   costCache: string;
   costOut: string;
   priority: number;
+  supportsText: boolean;
+  supportsImage: boolean;
   enabled: boolean;
   status: string;
 };
@@ -280,6 +285,11 @@ export function providerModelFormPage(
         <input id="costOut" name="costOut" type="number" step="0.000001" min="0" value="${m ? Number(m.costOut) : 0}" required>
         <label for="priority">Priority (lower = preferred)</label>
         <input id="priority" name="priority" type="number" step="1" value="${m?.priority ?? 100}" required>
+        <label>Capabilities</label>
+        <div class="row">
+          <label class="chk"><input type="checkbox" name="supportsText" value="true" ${m?.supportsText !== false ? "checked" : ""}> متن</label>
+          <label class="chk"><input type="checkbox" name="supportsImage" value="true" ${m?.supportsImage ? "checked" : ""}> تصویر</label>
+        </div>
         <label for="enabled">Enabled</label>
         <select id="enabled" name="enabled">
           <option value="true" ${m?.enabled !== false ? "selected" : ""}>true</option>
@@ -307,6 +317,8 @@ export type ModelRow = {
   costCache: string;
   costOut: string;
   priority: number;
+  supportsText: boolean;
+  supportsImage: boolean;
   enabled: boolean;
   status: string;
   providerStatus: string;
@@ -324,6 +336,7 @@ export function modelsPage(
           (m) => `<tr>
             <td>${m.upstreamModelId}</td>
             <td>${m.clientModelName || "<span class='muted'>—</span>"}</td>
+            <td><span class="badge">${m.supportsText && m.supportsImage ? "text+image" : m.supportsImage ? "image" : "text"}</span></td>
             <td class="muted">${m.providerName}</td>
             <td>${Number(m.costIn).toFixed(4)}</td>
             <td>${client(m.costIn)}</td>
@@ -338,13 +351,13 @@ export function modelsPage(
               <button type="button" onclick="openEdit(this)"
                 data-id="${m.id}" data-model="${m.upstreamModelId}" data-client="${m.clientModelName}" data-provider="${m.providerName}"
                 data-in="${Number(m.costIn)}" data-cache="${Number(m.costCache)}" data-out="${Number(m.costOut)}"
-                data-priority="${m.priority}" data-enabled="${m.enabled}" data-status="${m.status}">Edit</button>
+                data-priority="${m.priority}" data-text="${m.supportsText}" data-image="${m.supportsImage}" data-enabled="${m.enabled}" data-status="${m.status}">Edit</button>
               <form method="post" action="/models/${m.id}/delete" onsubmit="return confirm('Delete model?')"><button type="submit">Delete</button></form>
             </td>
           </tr>`,
         )
         .join("")
-    : `<tr><td colspan="13" class="muted">No models yet.</td></tr>`;
+    : `<tr><td colspan="14" class="muted">No models yet.</td></tr>`;
 
   const options = providerOptions
     .map((p) => `<option value="${p.id}">${p.name}</option>`)
@@ -362,7 +375,7 @@ export function modelsPage(
       <p><button type="button" onclick="openCreate()">+ New model</button></p>
       <div class="table-wrap">
       <table>
-        <thead><tr><th>Model</th><th>Client model name</th><th>Provider</th><th>In</th><th>Client In</th><th>Cache</th><th>Client Cache</th><th>Out</th><th>Client Out</th><th>Priority</th><th>Enabled</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Model</th><th>Client model name</th><th>Capability</th><th>Provider</th><th>In</th><th>Client In</th><th>Cache</th><th>Client Cache</th><th>Out</th><th>Client Out</th><th>Priority</th><th>Enabled</th><th>Status</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>
@@ -387,6 +400,11 @@ export function modelsPage(
         <input id="f_out" name="costOut" type="number" step="0.000001" min="0" value="0" required>
         <label for="f_priority">Priority</label>
         <input id="f_priority" name="priority" type="number" step="1" value="100" required>
+        <label>Capabilities</label>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="f_text" name="supportsText" value="true" checked> متن</label>
+          <label class="chk"><input type="checkbox" id="f_image" name="supportsImage" value="true"> تصویر</label>
+        </div>
         <label for="f_enabled">Enabled</label>
         <select id="f_enabled" name="enabled">
           <option value="true">true</option>
@@ -418,6 +436,8 @@ export function modelsPage(
         document.getElementById('f_cache').value = '0';
         document.getElementById('f_out').value = '0';
         document.getElementById('f_priority').value = '100';
+        document.getElementById('f_text').checked = true;
+        document.getElementById('f_image').checked = false;
         document.getElementById('f_enabled').value = 'true';
         document.getElementById('f_status').value = 'active';
         provider.disabled = false;
@@ -433,6 +453,8 @@ export function modelsPage(
         document.getElementById('f_cache').value = btn.dataset.cache;
         document.getElementById('f_out').value = btn.dataset.out;
         document.getElementById('f_priority').value = btn.dataset.priority;
+        document.getElementById('f_text').checked = btn.dataset.text === 'true';
+        document.getElementById('f_image').checked = btn.dataset.image === 'true';
         document.getElementById('f_enabled').value = btn.dataset.enabled;
         document.getElementById('f_status').value = btn.dataset.status;
         provider.disabled = true;
@@ -788,6 +810,8 @@ export function bankAccountsPage(
         f.reset();
         document.getElementById("bankDialogTitle").textContent = "Add account";
         document.getElementById("currency").selectedIndex = 0;
+        document.querySelector('input[name="supportsText"]').checked = true;
+        document.querySelector('input[name="supportsImage"]').checked = false;
         document.getElementById("bankDialog").showModal();
       }
       function openEdit(btn) {
@@ -803,6 +827,8 @@ export function bankAccountsPage(
         document.getElementById("paymentMethod").value = btn.dataset.payment;
         document.getElementById("description").value = btn.dataset.description;
         document.getElementById("enabled").value = btn.dataset.enabled;
+        document.querySelector('input[name="supportsText"]').checked = btn.dataset.text === "true";
+        document.querySelector('input[name="supportsImage"]').checked = btn.dataset.image === "true";
         document.getElementById("bankDialog").showModal();
       }
     </script>`,

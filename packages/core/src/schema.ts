@@ -51,6 +51,8 @@ export const providerModels = pgTable(
     costCache: numeric("cost_cache", { precision: 16, scale: 6 }).notNull().default("0"),
     costOut: numeric("cost_out", { precision: 16, scale: 6 }).notNull().default("0"),
     priority: integer("priority").notNull().default(100),
+    supportsText: boolean("supports_text").notNull().default(true),
+    supportsImage: boolean("supports_image").notNull().default(false),
     enabled: boolean("enabled").notNull().default(true),
     status: text("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -94,6 +96,17 @@ export const providerModelCostHistory = pgTable("provider_model_cost_history", {
 });
 
 export type ProviderModelCostHistory = typeof providerModelCostHistory.$inferSelect;
+
+export const clientModels = pgTable("client_models", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull().unique(),
+  supportsText: boolean("supports_text").notNull().default(true),
+  supportsImage: boolean("supports_image").notNull().default(false),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type ClientModelRow = typeof clientModels.$inferSelect;
 
 export const pricingSettings = pgTable("pricing_settings", {
   id: integer("id").primaryKey(),
