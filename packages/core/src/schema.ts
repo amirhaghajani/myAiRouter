@@ -101,6 +101,8 @@ export const clientModels = pgTable("client_models", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: text("name").notNull().unique(),
   supportsText: boolean("supports_text").notNull().default(true),
+  supportsImageInput: boolean("supports_image_input").notNull().default(false),
+  supportsImageGeneration: boolean("supports_image_generation").notNull().default(false),
   supportsImage: boolean("supports_image").notNull().default(false),
   enabled: boolean("enabled").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -221,6 +223,8 @@ export const requests = pgTable(
     cachedTokens: integer("cached_tokens").notNull().default(0),
     responseText: text("response_text"),
     error: text("error"),
+    imageUrl: text("image_url"),
+    citations: text("citations"),
     providerSentAt: timestamp("provider_sent_at", { withTimezone: true }),
     providerReceivedAt: timestamp("provider_received_at", { withTimezone: true }),
     userSentAt: timestamp("user_sent_at", { withTimezone: true }),
@@ -260,6 +264,30 @@ export const messages = pgTable("messages", {
 
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+
+export const chatFiles = pgTable("chat_files", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  path: text("path").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const messageFiles = pgTable("message_files", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  messageId: uuid("message_id")
+    .notNull()
+    .references(() => messages.id, { onDelete: "cascade" }),
+  fileId: uuid("file_id")
+    .notNull()
+    .references(() => chatFiles.id, { onDelete: "cascade" }),
+});
+
+export type ChatFile = typeof chatFiles.$inferSelect;
 
 export const currencies = pgTable("currencies", {
   id: uuid("id").defaultRandom().primaryKey(),

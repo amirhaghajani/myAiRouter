@@ -37,6 +37,8 @@ const schema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  UPLOAD_DIR: z.string().default("uploads"),
+  SEARXNG_URL: z.string().optional(),
 });
 
 export const config = schema.parse(process.env);

@@ -213,13 +213,14 @@ describe("admin models page", () => {
         costOut: "1",
         priority: "1",
         supportsText: "true",
-        supportsImage: "true",
+        supportsImageInput: "true",
+        supportsImageGeneration: "true",
         enabled: "true",
         status: "active",
       },
     });
     const page = await app.inject({ method: "GET", url: "/models", headers: { cookie } });
-    expect(page.body).toContain("text+image");
+    expect(page.body).toContain("text+vision+image-gen");
     await app.close();
   });
 

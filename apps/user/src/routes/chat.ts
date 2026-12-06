@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   addMessage,
   createConversation,
+  deleteConversation,
   getConversation,
   getRequestUsage,
   listConversations,
@@ -10,6 +11,8 @@ import {
   updateConversationTitle,
 } from "@ai-router/core/chat";
 import { handleStreamingCompletion } from "@ai-router/core/completion";
+import { getChatFile, readChatFile, toDataUrl } from "@ai-router/core/files";
+import { generateImage } from "@ai-router/core/images";
 import { listClientCatalog } from "@ai-router/core/public-models";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -76,39 +79,97 @@ export async function registerChatRoutes(app: FastifyInstance) {
   });
 
   app.post(
+    "/api/conversations/:id/delete",
+    { preHandler: requireApiAuth },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      await deleteConversation(req.user.sub, id);
+      reply.send({ ok: true });
+    },
+  );
+
+  app.post(
     "/api/conversations/:id/messages",
     { preHandler: requireApiAuth },
     async (req, reply) => {
       const { id } = req.params as { id: string };
-      const parsed = z.object({ content: z.string().trim().min(1) }).safeParse(req.body);
+      const parsed = z
+        .object({
+          content: z.string().trim().min(1),
+          fileIds: z.array(z.string().uuid()).optional(),
+        })
+        .safeParse(req.body);
       if (!parsed.success) {
         reply.code(400).send({ error: "content is required" });
         return;
       }
 
-const q = req.query as { before?: string } | undefined;
-    const parsedBefore = q?.before ? new Date(q.before) : undefined;
-    const before = parsedBefore && !Number.isNaN(parsedBefore.getTime()) ? parsedBefore : undefined;
-    const conv = await getConversation(req.user.sub, id, before, 20);
+      const conv = await getConversation(req.user.sub, id);
       if (!conv) {
         reply.code(404).send({ error: "not found" });
         return;
       }
 
       const content = parsed.data.content;
+      const fileIds = parsed.data.fileIds ?? [];
       const fingerprint = createHash("sha256")
-        .update(`${id}:${conv.messages.length}:${content}`)
+        .update(`${id}:${conv.messages.length}:${content}:${fileIds.join(",")}`)
         .digest("hex");
 
-      await addMessage(id, "user", content);
+      await addMessage(id, "user", content, undefined, fileIds);
       if (conv.messages.length === 0) {
         await updateConversationTitle(id, content.slice(0, 60));
       }
 
-      const history = [
-        ...conv.messages.map((m) => ({ role: m.role, content: m.content })),
-        { role: "user", content },
+      const catalog = await listClientCatalog();
+      const capabilities = catalog.find((c) => c.name === conv.conversation.clientModelName)?.capabilities;
+      if (capabilities?.includes("image-gen")) {
+        reply.hijack();
+        const image = await generateImage(req.user.sub, conv.conversation.clientModelName, content);
+        if (image.kind === "error") {
+          reply.raw.writeHead(image.status, { "content-type": "application/json" });
+          reply.raw.end(JSON.stringify({ error: image.error }));
+          return;
+        }
+        const fileId = image.url.split("/").pop() ?? "";
+        await addMessage(id, "assistant", image.revisedPrompt ?? "", undefined, fileId ? [fileId] : []);
+        reply.raw.writeHead(200, { "content-type": "text/event-stream" });
+        reply.raw.write(
+          `data: ${JSON.stringify({ type: "image", url: image.url, revisedPrompt: image.revisedPrompt })}\n\n`,
+        );
+        reply.raw.end();
+        return;
+      }
+
+      const history = await Promise.all(
+        conv.messages.map(async (m) => {
+          const attachments = (m as unknown as { attachments?: { id: string }[] }).attachments ?? [];
+          if (!attachments.length) return { role: m.role, content: m.content };
+          const parts: import("@ai-router/core/upstream").ContentPart[] = [
+            { type: "text", text: m.content },
+          ];
+          for (const a of attachments) {
+            const row = await getChatFile(req.user.sub, a.id);
+            if (row) {
+              const buffer = await readChatFile(row);
+              parts.push({ type: "image_url", image_url: { url: toDataUrl(row, buffer) } });
+            }
+          }
+          return { role: m.role, content: parts };
+        }),
+      );
+
+      const newParts: import("@ai-router/core/upstream").ContentPart[] = [
+        { type: "text", text: content },
       ];
+      for (const fileId of fileIds) {
+        const row = await getChatFile(req.user.sub, fileId);
+        if (row) {
+          const buffer = await readChatFile(row);
+          newParts.push({ type: "image_url", image_url: { url: toDataUrl(row, buffer) } });
+        }
+      }
+      history.push({ role: "user", content: newParts });
 
       reply.hijack();
       const result = await handleStreamingCompletion(
@@ -120,7 +181,17 @@ const q = req.query as { before?: string } | undefined;
         reply.raw as unknown as import("@ai-router/core/completion").StreamSink,
         async (requestId) => {
           const usage = await getRequestUsage(req.user.sub, requestId);
-          const assistantContent = parseSSEContent(usage?.responseText ?? "");
+          const raw = usage?.responseText ?? "";
+          let assistantContent = parseSSEContent(raw);
+          if (!assistantContent && raw.trim().startsWith("{")) {
+            try {
+              assistantContent =
+                (JSON.parse(raw) as { choices?: { message?: { content?: string } }[] })
+                  .choices?.[0]?.message?.content ?? "";
+            } catch {
+              // ignore
+            }
+          }
           await addMessage(id, "assistant", assistantContent, requestId);
           reply.raw.write(
             `data: ${JSON.stringify({
@@ -130,6 +201,7 @@ const q = req.query as { before?: string } | undefined;
               completionTokens: usage?.completionTokens ?? 0,
               cachedTokens: usage?.cachedTokens ?? 0,
               actualSell: usage?.actualSell ?? "0",
+              citations: usage?.citations ?? null,
             })}\n\n`,
           );
         },

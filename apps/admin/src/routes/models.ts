@@ -29,6 +29,14 @@ const modelSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  supportsImageInput: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  supportsImageGeneration: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   status: z.enum(["active", "disabled"]),
 });
 
@@ -104,7 +112,8 @@ export async function registerModelRoutes(app: FastifyInstance) {
       await upsertClientModel(
         parsed.data.clientModelName,
         parsed.data.supportsText,
-        parsed.data.supportsImage,
+        parsed.data.supportsImageInput,
+        parsed.data.supportsImageGeneration,
       );
     } catch (err) {
       if ((err as { code?: string })?.code === "23505") {
@@ -136,7 +145,8 @@ export async function registerModelRoutes(app: FastifyInstance) {
       await upsertClientModel(
         parsed.data.clientModelName,
         parsed.data.supportsText,
-        parsed.data.supportsImage,
+        parsed.data.supportsImageInput,
+        parsed.data.supportsImageGeneration,
       );
     } catch (err) {
       if ((err as { code?: string })?.code === "23505") {

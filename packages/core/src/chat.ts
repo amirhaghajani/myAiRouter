@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, lt } from "drizzle-orm";
 import { db } from "./db";
-import { conversations, messages, requests } from "./schema";
+import { conversations, chatFiles, messageFiles, messages, requests } from "./schema";
 
 export async function listConversations(userId: string) {
   return db
@@ -8,6 +8,12 @@ export async function listConversations(userId: string) {
     .from(conversations)
     .where(eq(conversations.userId, userId))
     .orderBy(desc(conversations.createdAt));
+}
+
+export async function deleteConversation(userId: string, id: string) {
+  await db
+    .delete(conversations)
+    .where(and(eq(conversations.id, id), eq(conversations.userId, userId)));
 }
 
 export async function createConversation(userId: string, clientModelName: string) {
@@ -32,7 +38,10 @@ export async function getConversation(
   if (!conversation) return null;
 
   const rows = await listMessagesWithUsage(id, before, limit);
-  return { conversation, messages: rows, hasMore: rows.length === limit };
+  const messagesWithFiles = await Promise.all(
+    rows.map(async (r) => ({ ...r, attachments: await listMessageAttachments(r.id) })),
+  );
+  return { conversation, messages: messagesWithFiles, hasMore: rows.length === limit };
 }
 
 export type MessageWithUsage = {
@@ -82,12 +91,30 @@ export async function addMessage(
   role: string,
   content: string,
   requestId?: string,
+  fileIds: string[] = [],
 ) {
-  const [row] = await db
-    .insert(messages)
-    .values({ conversationId, role, content, requestId: requestId ?? null })
-    .returning();
-  return row;
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(messages)
+      .values({ conversationId, role, content, requestId: requestId ?? null })
+      .returning();
+
+    if (fileIds.length) {
+      await tx.insert(messageFiles).values(
+        fileIds.map((fileId) => ({ messageId: row.id, fileId })),
+      );
+    }
+
+    return row;
+  });
+}
+
+export async function listMessageAttachments(messageId: string) {
+  return db
+    .select({ id: chatFiles.id, name: chatFiles.name, mime: chatFiles.mime })
+    .from(messageFiles)
+    .innerJoin(chatFiles, eq(messageFiles.fileId, chatFiles.id))
+    .where(eq(messageFiles.messageId, messageId));
 }
 
 export async function updateConversationTitle(conversationId: string, title: string) {
@@ -111,6 +138,7 @@ export async function getRequestUsage(userId: string, requestId: string) {
       actualSell: requests.actualSell,
       status: requests.status,
       responseText: requests.responseText,
+      citations: requests.citations,
     })
     .from(requests)
     .where(and(eq(requests.id, requestId), eq(requests.userId, userId)))

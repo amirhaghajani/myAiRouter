@@ -177,6 +177,41 @@ sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
 0 3 * * * pg_dump -U airouter ai_router | gzip > /var/backups/ai_router_$(date +\%F).sql.gz
 ```
 
+### 9. SearXNG web search (Podman)
+Web search uses a self-hosted SearXNG instance (free, no API key).
+
+Install Podman:
+```bash
+sudo apt update && sudo apt install -y podman
+```
+
+Run SearXNG:
+```bash
+mkdir -p /opt/searxng
+podman run -d --name searxng --replace \
+  -p 8080:8080 \
+  -v /opt/searxng:/etc/searxng \
+  ghcr.io/searxng/searxng:latest
+```
+
+Enable JSON (required by the app) in `/opt/searxng/settings.yml`:
+```yaml
+search:
+  formats:
+    - html
+    - json
+```
+```bash
+podman restart searxng
+curl "http://localhost:8080/search?q=test&format=json"
+```
+
+Set in `.env`:
+```env
+SEARXNG_URL=http://localhost:8080
+```
+Then restart the services (see below). Keep SearXNG on localhost only; do not expose 8080 publicly.
+
 ## Updating production
 `git pull` alone is not enough. Run:
 

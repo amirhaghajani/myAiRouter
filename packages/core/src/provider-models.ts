@@ -43,7 +43,8 @@ export type ProviderModelWithProvider = {
   costOut: string;
   priority: number;
   supportsText: boolean;
-  supportsImage: boolean;
+  supportsImageInput: boolean;
+  supportsImageGeneration: boolean;
   enabled: boolean;
   status: string;
   providerStatus: string;
@@ -62,7 +63,8 @@ export async function listAllProviderModels(): Promise<ProviderModelWithProvider
       costOut: providerModels.costOut,
       priority: providerModels.priority,
       supportsText: clientModels.supportsText,
-      supportsImage: clientModels.supportsImage,
+      supportsImageInput: clientModels.supportsImageInput,
+      supportsImageGeneration: clientModels.supportsImageGeneration,
       enabled: providerModels.enabled,
       status: providerModels.status,
       providerStatus: providers.status,
@@ -190,13 +192,14 @@ export async function listRoutableProviderModels(
 export async function upsertClientModel(
   name: string,
   supportsText: boolean,
-  supportsImage: boolean,
+  supportsImageInput: boolean,
+  supportsImageGeneration: boolean,
 ) {
   await db
     .insert(clientModels)
-    .values({ name, supportsText, supportsImage })
+    .values({ name, supportsText, supportsImageInput, supportsImageGeneration })
     .onConflictDoUpdate({
       target: clientModels.name,
-      set: { supportsText, supportsImage },
+      set: { supportsText, supportsImageInput, supportsImageGeneration },
     });
 }

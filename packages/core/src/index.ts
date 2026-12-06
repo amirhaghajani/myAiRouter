@@ -18,3 +18,6 @@ export * from "./chat";
 export * from "./payments";
 export * from "./notify";
 export * from "./verification";
+export * from "./files";
+export * from "./images";
+export * from "./search";

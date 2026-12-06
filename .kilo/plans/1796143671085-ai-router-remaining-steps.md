@@ -15,7 +15,7 @@ Goal: add model capabilities, image input/output, web search with citations, and
 - Image input: filesystem `uploads/` + metadata row; owner-only `/api/files/:id`; 5MB, PNG/JPEG/WebP/GIF, magic-byte + dimension validation.
 - Image output: store generated image to `uploads/`, return stable `/api/files/:id` URL.
 - Image generation API: OpenAI-compatible `POST /v1/images/generations` **and** image models usable in chat.
-- Web search: Tavily (`TAVILY_API_KEY`), auto-trigger on time-sensitive keywords (news/today/date/latest/current/اخبار/امروز/قیمت), inject results, show citations.
+- Web search: SearXNG (``), auto-trigger on time-sensitive keywords (news/today/date/latest/current/اخبار/امروز/قیمت), inject results, show citations.
 - Edit: truncate conversation from that message and resend as a new request. Regenerate: new request for last answer. Stop: abort stream and settle.
 - Markdown + code highlighting + copy on assistant messages.
 
@@ -24,7 +24,7 @@ Goal: add model capabilities, image input/output, web search with citations, and
 - `chat_files(id, user_id, name, mime, size, path, created_at)`.
 - `message_files(message_id, file_id)` (many-to-many).
 - `requests`: `citations` text (JSON), `image_url` text nullable.
-- Config: `TAVILY_API_KEY`, `UPLOAD_DIR` (default `uploads`).
+- Config: ``, `UPLOAD_DIR` (default `uploads`).
 
 ## Steps (gated, one at a time)
 
@@ -47,8 +47,8 @@ Goal: add model capabilities, image input/output, web search with citations, and
 **Gate:** `step 3 was good`.
 
 ### Step 4 — Web search + citations
-**Build:** Tavily client; auto keyword detection; inject results as system context; store `citations`; render sources under answer; per-request cost/latency note.
-**Tests:** keyword triggers search (mock Tavily); non-keyword doesn't; citations stored/rendered.
+**Build:** SearXNG client; auto keyword detection; inject results as system context; store `citations`; render sources under answer; per-request cost/latency note.
+**Tests:** keyword triggers search (mock SearXNG); non-keyword doesn't; citations stored/rendered.
 **You verify:** ask “today’s news” and see sources.
 **Gate:** `step 4 was good`.
 
@@ -70,7 +70,7 @@ Goal: add model capabilities, image input/output, web search with citations, and
 
 ## Out of scope
 - Audio/video, voice, real-time collaboration, multi-tenant orgs.
-- Provider-side tool calling; only Tavily injection.
+- Provider-side tool calling; only SearXNG injection.
 - OCR/PII redaction beyond image validation.
 
 ## Open questions

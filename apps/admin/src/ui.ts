@@ -222,7 +222,8 @@ export type ProviderModelView = {
   costOut: string;
   priority: number;
   supportsText: boolean;
-  supportsImage: boolean;
+  supportsImageInput: boolean;
+  supportsImageGeneration: boolean;
   enabled: boolean;
   status: string;
 };
@@ -287,8 +288,9 @@ export function providerModelFormPage(
         <input id="priority" name="priority" type="number" step="1" value="${m?.priority ?? 100}" required>
         <label>Capabilities</label>
         <div class="row">
-          <label class="chk"><input type="checkbox" name="supportsText" value="true" ${m?.supportsText !== false ? "checked" : ""}> متن</label>
-          <label class="chk"><input type="checkbox" name="supportsImage" value="true" ${m?.supportsImage ? "checked" : ""}> تصویر</label>
+          <label class="chk"><input type="checkbox" name="supportsText" value="true" ${m?.supportsText !== false ? "checked" : ""}> Text</label>
+          <label class="chk"><input type="checkbox" name="supportsImageInput" value="true" ${m?.supportsImageInput ? "checked" : ""}> Image input</label>
+          <label class="chk"><input type="checkbox" name="supportsImageGeneration" value="true" ${m?.supportsImageGeneration ? "checked" : ""}> Image generation</label>
         </div>
         <label for="enabled">Enabled</label>
         <select id="enabled" name="enabled">
@@ -318,7 +320,8 @@ export type ModelRow = {
   costOut: string;
   priority: number;
   supportsText: boolean;
-  supportsImage: boolean;
+  supportsImageInput: boolean;
+  supportsImageGeneration: boolean;
   enabled: boolean;
   status: string;
   providerStatus: string;
@@ -336,7 +339,7 @@ export function modelsPage(
           (m) => `<tr>
             <td>${m.upstreamModelId}</td>
             <td>${m.clientModelName || "<span class='muted'>—</span>"}</td>
-            <td><span class="badge">${m.supportsText && m.supportsImage ? "text+image" : m.supportsImage ? "image" : "text"}</span></td>
+            <td><span class="badge">${[m.supportsText ? "text" : null, m.supportsImageInput ? "vision" : null, m.supportsImageGeneration ? "image-gen" : null].filter(Boolean).join("+") || "text"}</span></td>
             <td class="muted">${m.providerName}</td>
             <td>${Number(m.costIn).toFixed(4)}</td>
             <td>${client(m.costIn)}</td>
@@ -351,7 +354,7 @@ export function modelsPage(
               <button type="button" onclick="openEdit(this)"
                 data-id="${m.id}" data-model="${m.upstreamModelId}" data-client="${m.clientModelName}" data-provider="${m.providerName}"
                 data-in="${Number(m.costIn)}" data-cache="${Number(m.costCache)}" data-out="${Number(m.costOut)}"
-                data-priority="${m.priority}" data-text="${m.supportsText}" data-image="${m.supportsImage}" data-enabled="${m.enabled}" data-status="${m.status}">Edit</button>
+                data-priority="${m.priority}" data-text="${m.supportsText}" data-vision="${m.supportsImageInput}" data-gen="${m.supportsImageGeneration}" data-enabled="${m.enabled}" data-status="${m.status}">Edit</button>
               <form method="post" action="/models/${m.id}/delete" onsubmit="return confirm('Delete model?')"><button type="submit">Delete</button></form>
             </td>
           </tr>`,
@@ -402,8 +405,9 @@ export function modelsPage(
         <input id="f_priority" name="priority" type="number" step="1" value="100" required>
         <label>Capabilities</label>
         <div class="row">
-          <label class="chk"><input type="checkbox" id="f_text" name="supportsText" value="true" checked> متن</label>
-          <label class="chk"><input type="checkbox" id="f_image" name="supportsImage" value="true"> تصویر</label>
+          <label class="chk"><input type="checkbox" id="f_text" name="supportsText" value="true" checked> Text</label>
+          <label class="chk"><input type="checkbox" id="f_vision" name="supportsImageInput" value="true"> Image input</label>
+          <label class="chk"><input type="checkbox" id="f_gen" name="supportsImageGeneration" value="true"> Image generation</label>
         </div>
         <label for="f_enabled">Enabled</label>
         <select id="f_enabled" name="enabled">
@@ -437,7 +441,8 @@ export function modelsPage(
         document.getElementById('f_out').value = '0';
         document.getElementById('f_priority').value = '100';
         document.getElementById('f_text').checked = true;
-        document.getElementById('f_image').checked = false;
+        document.getElementById('f_vision').checked = false;
+        document.getElementById('f_gen').checked = false;
         document.getElementById('f_enabled').value = 'true';
         document.getElementById('f_status').value = 'active';
         provider.disabled = false;
@@ -454,7 +459,8 @@ export function modelsPage(
         document.getElementById('f_out').value = btn.dataset.out;
         document.getElementById('f_priority').value = btn.dataset.priority;
         document.getElementById('f_text').checked = btn.dataset.text === 'true';
-        document.getElementById('f_image').checked = btn.dataset.image === 'true';
+        document.getElementById('f_vision').checked = btn.dataset.vision === 'true';
+        document.getElementById('f_gen').checked = btn.dataset.gen === 'true';
         document.getElementById('f_enabled').value = btn.dataset.enabled;
         document.getElementById('f_status').value = btn.dataset.status;
         provider.disabled = true;

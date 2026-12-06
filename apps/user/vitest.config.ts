@@ -10,6 +10,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
       REQUIRE_EMAIL_VERIFICATION: "true",
+      SEARXNG_URL: "",
     },
   },
 });

@@ -514,15 +514,30 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       .chat .row { display:flex; gap:8px; margin-bottom:8px; }
       .chat .row select { flex:1; padding:8px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; min-width:0; }
       .chat ul { list-style:none; padding:0; margin:0; }
-      .chat li { padding:8px; border-radius:8px; cursor:pointer; font-size:14px; overflow-wrap:anywhere; }
+      .chat li { padding:8px; border-radius:8px; cursor:pointer; font-size:14px; overflow-wrap:anywhere; display:flex; align-items:center; justify-content:space-between; gap:6px; }
+      .chat li .del { width:20px; height:20px; padding:0; margin:0; border-radius:50%; background:transparent; color:#fca5a5; border:1px solid #334155; font-size:14px; line-height:18px; }
       .chat li:hover { background:#0f172a; }
       #msgs { flex:1; overflow:auto; overscroll-behavior: contain; display:flex; flex-direction:column; gap:8px; padding:4px; }
       .bubble { padding:10px; border-radius:10px; max-width: 80%; white-space: pre-wrap; overflow-wrap:anywhere; }
       .bubble.user { background:#2563eb; align-self: flex-start; }
       .bubble.assistant { background:#0f172a; border:1px solid #334155; align-self: flex-end; }
       .meta { font-size:12px; color:#94a3b8; margin-top:6px; font-variant-numeric: tabular-nums; }
-      #composer { display:flex; gap:8px; margin-top:8px; }
-      #composer textarea { flex:1; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; }
+      .attach { display:block; max-width: 220px; max-height: 220px; border-radius:8px; margin-top:6px; }
+      .composer { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+      .choose { display:inline-flex; align-items:center; gap:6px; align-self:flex-start; background:#1e293b; border:1px solid #334155; border-radius:8px; padding:6px 10px; cursor:pointer; font-size:13px; color:#93c5fd; margin:0; }
+      .choose:hover { border-color:#2DD4BF; }
+      .thumbs { display:flex; gap:6px; flex-wrap:wrap; }
+      .thumbs .attach { width:64px; height:64px; object-fit:cover; margin:0; }
+      .thumb { position:relative; }
+      .thumb .rm { position:absolute; top:-6px; left:-6px; width:20px; height:20px; padding:0; margin:0; border-radius:50%; background:#dc2626; color:#fff; font-size:14px; line-height:18px; }
+      #composer { display:flex; gap:8px; margin:0; }
+      #composer textarea { flex:1; min-width:0; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; }
+      .typing { display:flex; gap:4px; }
+      .typing span { width:6px; height:6px; border-radius:50%; background:#94a3b8; animation: blink 1.2s infinite; }
+      .typing span:nth-child(2) { animation-delay: .2s; }
+      .typing span:nth-child(3) { animation-delay: .4s; }
+      @keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: 1; } }
       @media (max-width: 720px) { .chat { flex-direction:column; height:auto; } .chat aside { width:auto; } }
     </style>
     <div class="chat">
@@ -535,15 +550,20 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       </aside>
       <main>
         <div id="msgs"></div>
-        <form id="composer">
-          <textarea id="inp" rows="1" placeholder="پیام خود را بنویسید…"></textarea>
-          <button type="submit">ارسال</button>
-        </form>
+        <div class="composer">
+          <label class="choose">＋ افزودن تصویر<input type="file" id="fileInput" accept="image/*" hidden></label>
+          <div id="attachment" class="thumbs"></div>
+          <form id="composer">
+            <textarea id="inp" rows="1" placeholder="پیام خود را بنویسید…"></textarea>
+            <button type="submit">ارسال</button>
+          </form>
+        </div>
       </main>
     </div>
     <script>
       const $ = (id) => document.getElementById(id);
       let convId = null;
+      let uploadedFileId = null;
       let oldest = null;
       let hasMore = false;
       let loading = false;
@@ -551,7 +571,12 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       async function loadConvs() {
         const res = await fetch("/api/conversations");
         const items = await res.json();
-        $("convs").innerHTML = items.map((c) => '<li onclick="selectConv(\\'' + c.id + '\\')">' + esc(c.title) + "</li>").join("");
+        $("convs").innerHTML = items.map((c) => '<li onclick="selectConv(\\'' + c.id + '\\')">' + esc(c.title) + '<button type="button" class="del" onclick="event.stopPropagation();delConv(\\'' + c.id + '\\')">×</button></li>').join("");
+      }
+      async function delConv(id) {
+        await fetch("/api/conversations/" + id + "/delete", { method: "POST" });
+        if (convId === id) { convId = null; $("msgs").innerHTML = ""; }
+        await loadConvs();
       }
       async function newChat() {
         if (!$("model").value) { alert("ابتدا یک مدل انتخاب کنید"); return; }
@@ -594,12 +619,31 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         if (m.role !== "user" && m.promptTokens !== null) {
           meta = '<div class="meta">توکن ورودی: ' + m.promptTokens + " · خروجی: " + m.completionTokens + " · کش: " + m.cachedTokens + " · هزینه: " + Number(m.actualSell).toFixed(6) + "</div>";
         }
-        return '<div class="bubble ' + cls + '">' + esc(m.content) + meta + "</div>";
+        const files = (m.attachments || []).map(function (a) {
+          return '<img class="attach" src="/api/files/' + a.id + '" alt="' + esc(a.name) + '">';
+        }).join("");
+        return '<div class="bubble ' + cls + '">' + esc(m.content) + files + meta + "</div>";
       }
       $("model").addEventListener("change", async () => {
         if (!convId) return;
         await fetch("/api/conversations/" + convId, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientModelName: $("model").value }) });
       });
+      $("fileInput").addEventListener("change", async function () {
+        const file = this.files && this.files[0];
+        if (!file) return;
+        const form = new FormData();
+        form.append("file", file);
+        const res = await fetch("/api/files", { method: "POST", body: form });
+        if (!res.ok) { alert(await res.text()); return; }
+        const data = await res.json();
+        uploadedFileId = data.id;
+        $("attachment").innerHTML = '<div class="thumb"><img class="attach" src="' + data.url + '" alt="' + esc(data.name) + '"><button type="button" class="rm" onclick="removeAttachment()">×</button></div>';
+      });
+      function removeAttachment() {
+        uploadedFileId = null;
+        $("attachment").innerHTML = "";
+        $("fileInput").value = "";
+      }
       $("composer").addEventListener("submit", async (e) => {
         e.preventDefault();
         const text = $("inp").value.trim();
@@ -613,10 +657,15 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         $("inp").disabled = true;
         $("msgs").insertAdjacentHTML("beforeend", '<div class="bubble user">' + esc(text) + "</div>");
         const assistant = document.createElement("div");
-        assistant.className = "bubble assistant";
+        assistant.className = "bubble assistant typing";
+        assistant.innerHTML = "<span></span><span></span><span></span>";
         $("msgs").appendChild(assistant);
+        $("msgs").scrollTop = $("msgs").scrollHeight;
         try {
-          const res = await fetch("/api/conversations/" + convId + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text }) });
+          const res = await fetch("/api/conversations/" + convId + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text, fileIds: uploadedFileId ? [uploadedFileId] : [] }) });
+          uploadedFileId = null;
+          $("attachment").innerHTML = "";
+          $("fileInput").value = "";
           if (!res.ok || !res.body) {
             assistant.textContent = "خطا در ارسال پیام";
             return;
@@ -637,10 +686,25 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
               if (!data || data === "[DONE]") continue;
               try {
                 const json = JSON.parse(data);
-                if (json.type === "meta") {
+                if (json.type === "image") {
+                  assistant.classList.remove("typing");
+                  assistant.innerHTML = '<img class="attach" src="' + json.url + '" alt="generated">';
+                } else if (json.type === "meta") {
                   assistant.insertAdjacentHTML("beforeend", '<div class="meta">توکن ورودی: ' + json.promptTokens + " · خروجی: " + json.completionTokens + " · کش: " + json.cachedTokens + " · هزینه: " + Number(json.actualSell).toFixed(6) + "</div>");
+                if (json.citations) {
+                  try {
+                    const cites = JSON.parse(json.citations);
+                    assistant.insertAdjacentHTML("beforeend", '<div class="meta">منابع: ' + cites.map(function (c) { return '<a href="' + c.url + '" target="_blank">' + esc(c.title) + "</a>"; }).join(" · ") + "</div>");
+                  } catch {}
+                }
                 } else {
-                  assistant.textContent += json.choices?.[0]?.delta?.content ?? "";
+                  if (assistant.classList.contains("typing")) {
+                  assistant.classList.remove("typing");
+                  assistant.textContent = "";
+                }
+                const delta = json.choices?.[0]?.delta?.content;
+                const full = json.choices?.[0]?.message?.content;
+                assistant.textContent += delta ?? full ?? "";
                 }
               } catch {}
             }

@@ -198,8 +198,13 @@ export async function listClientCatalog(): Promise<ClientModel[]> {
       const list = groups.get(name) ?? [];
       const rates = computeSellRates(list, profit);
       const supportsText = c ? c.supportsText : true;
-      const supportsImage = c ? c.supportsImage : false;
-      const capabilities = supportsText && supportsImage ? "text+image" : supportsImage ? "image" : "text";
+      const supportsImageInput = c ? c.supportsImageInput : false;
+      const supportsImageGeneration = c ? c.supportsImageGeneration : false;
+      const parts: string[] = [];
+      if (supportsText) parts.push("text");
+      if (supportsImageInput) parts.push("vision");
+      if (supportsImageGeneration) parts.push("image-gen");
+      const capabilities = parts.join("+") || "text";
       return {
         name,
         sellIn: rates.sellIn,
