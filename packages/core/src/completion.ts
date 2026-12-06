@@ -17,7 +17,7 @@ import { computeSellRates } from "./public-models";
 import { apiKeys, providerModels, providers, requests, users } from "./schema";
 import { getPricingSettings } from "./settings";
 import { config } from "./config";
-import { webSearch, webSearchTool } from "./search";
+import { detectLanguage, shouldSearch, webSearch, webSearchTool } from "./search";
 import type { CompletionRequest } from "./upstream";
 import { callUpstream, openUpstreamStream, parseUsage } from "./upstream";
 
@@ -88,7 +88,11 @@ async function runToolRound(
 
     for (const searchCall of searchCalls) {
       const query = JSON.parse(searchCall.function.arguments || "{}").query || "";
-      const results = await webSearch(query);
+      const results = await webSearch(query, {
+        timeRange: shouldSearch(query) ? "day" : undefined,
+        categories: /news|خبر|اخبار/.test(query) ? "news" : undefined,
+        language: detectLanguage(query),
+      });
       console.log("[search] query:", query, "results:", results.length);
       citations.push(...results.map((r) => ({ title: r.title, url: r.url })));
       toolMessages.push({

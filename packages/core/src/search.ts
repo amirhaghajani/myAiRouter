@@ -6,7 +6,7 @@ export const webSearchTool = {
   type: "function" as const,
   function: {
     name: "web_search",
-    description: "Search the live web for current information. Use for news, dates, prices, or anything time-sensitive.",
+    description: "Search the live web for current information. Use for news, dates, prices, or anything time-sensitive. Prefer specific, focused queries (e.g. 'latest AI news today', 'gold price today').",
     parameters: {
       type: "object",
       properties: { query: { type: "string", description: "Search query" } },
@@ -40,21 +40,40 @@ export function shouldSearch(text: string): boolean {
   return KEYWORDS.some((keyword) => normalized.includes(keyword));
 }
 
-export async function webSearch(query: string): Promise<SearchResult[]> {
+export async function webSearch(
+  query: string,
+  opts: { timeRange?: string; categories?: string; language?: string } = {},
+): Promise<SearchResult[]> {
   if (!config.SEARXNG_URL) return [];
 
   try {
-    const url = `${config.SEARXNG_URL.replace(/\/+$/, "")}/search?q=${encodeURIComponent(
-      query,
-    )}&format=json`;
+    const params = new URLSearchParams({
+      q: query,
+      format: "json",
+      safesearch: "0",
+    });
+    if (opts.timeRange) params.set("time_range", opts.timeRange);
+    if (opts.categories) params.set("categories", opts.categories);
+    if (opts.language) params.set("language", opts.language);
+
+    const url = `${config.SEARXNG_URL.replace(/\/+$/, "")}/search?${params.toString()}`;
     const res = await fetch(url);
-    if (!res.ok) return [];
+    if (!res.ok) {
+      console.log("[search] http", res.status);
+      return [];
+    }
     const json = (await res.json()) as { results?: SearchResult[] };
-    return (json.results ?? []).slice(0, 5);
+    return (json.results ?? [])
+      .filter((r) => (r.content ?? "").length > 40)
+      .slice(0, 10);
   } catch (err) {
     console.log("[search] error:", (err as Error).message);
     return [];
   }
+}
+
+export function detectLanguage(query: string): string {
+  return /[\u0600-\u06FF]/.test(query) ? "fa" : "en";
 }
 
 export function formatSearchContext(results: SearchResult[]): string {
