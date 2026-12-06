@@ -197,9 +197,10 @@ podman run -d --name searxng --replace \
 Enable JSON (required by the app) in `/opt/searxng/settings.yml`:
 ```yaml
 search:
-  formats:
-    - html
-    - json
+  formats: [html, json]
+  engines:
+    - duckduckgo
+    - wikipedia
 ```
 ```bash
 podman restart searxng

@@ -255,6 +255,9 @@ export async function handleCompletion(
           actualSell: s(actualSell),
           actualCost: s(actualCost),
           citations: tool.citations,
+          promptTokens: usage.promptTokens,
+          completionTokens: usage.completionTokens,
+          cachedTokens: usage.cachedTokens,
           responseText,
           completedAt: new Date(),
         })
@@ -641,6 +644,9 @@ export async function handleStreamingCompletion(
           actualSell: s(actualSell),
           actualCost: s(actualCost),
           citations: tool.citations,
+          promptTokens: usage.promptTokens,
+          completionTokens: usage.completionTokens,
+          cachedTokens: usage.cachedTokens,
           responseText,
           completedAt: new Date(),
         })
