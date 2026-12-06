@@ -628,9 +628,7 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         if (!convId) return;
         await fetch("/api/conversations/" + convId, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientModelName: $("model").value }) });
       });
-      $("fileInput").addEventListener("change", async function () {
-        const file = this.files && this.files[0];
-        if (!file) return;
+      async function uploadFile(file) {
         const form = new FormData();
         form.append("file", file);
         const res = await fetch("/api/files", { method: "POST", body: form });
@@ -638,6 +636,23 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         const data = await res.json();
         uploadedFileId = data.id;
         $("attachment").innerHTML = '<div class="thumb"><img class="attach" src="' + data.url + '" alt="' + esc(data.name) + '"><button type="button" class="rm" onclick="removeAttachment()">×</button></div>';
+      }
+      $("fileInput").addEventListener("change", function () {
+        const file = this.files && this.files[0];
+        if (file) uploadFile(file);
+      });
+      $("inp").addEventListener("paste", function (e) {
+        const items = (e.clipboardData && e.clipboardData.items) || [];
+        for (const item of items) {
+          if (item.type && item.type.indexOf("image/") === 0) {
+            const file = item.getAsFile();
+            if (file) {
+              e.preventDefault();
+              uploadFile(file);
+              break;
+            }
+          }
+        }
       });
       function removeAttachment() {
         uploadedFileId = null;
@@ -655,17 +670,18 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         btn.disabled = true;
         btn.textContent = "در حال ارسال…";
         $("inp").disabled = true;
-        $("msgs").insertAdjacentHTML("beforeend", '<div class="bubble user">' + esc(text) + "</div>");
+        const fileId = uploadedFileId;
+        $("msgs").insertAdjacentHTML("beforeend", '<div class="bubble user">' + esc(text) + (fileId ? '<img class="attach" src="/api/files/' + fileId + '">' : "") + "</div>");
+        uploadedFileId = null;
+        $("attachment").innerHTML = "";
+        $("fileInput").value = "";
         const assistant = document.createElement("div");
         assistant.className = "bubble assistant typing";
         assistant.innerHTML = "<span></span><span></span><span></span>";
         $("msgs").appendChild(assistant);
         $("msgs").scrollTop = $("msgs").scrollHeight;
         try {
-          const res = await fetch("/api/conversations/" + convId + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text, fileIds: uploadedFileId ? [uploadedFileId] : [] }) });
-          uploadedFileId = null;
-          $("attachment").innerHTML = "";
-          $("fileInput").value = "";
+          const res = await fetch("/api/conversations/" + convId + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text, fileIds: fileId ? [fileId] : [] }) });
           if (!res.ok || !res.body) {
             assistant.textContent = "خطا در ارسال پیام";
             return;
