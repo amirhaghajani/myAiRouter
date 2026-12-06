@@ -3,6 +3,7 @@ import {
   addMessage,
   createConversation,
   deleteConversation,
+  deleteMessagesFrom,
   getConversation,
   getRequestUsage,
   listConversations,
@@ -84,6 +85,21 @@ export async function registerChatRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const { id } = req.params as { id: string };
       await deleteConversation(req.user.sub, id);
+      reply.send({ ok: true });
+    },
+  );
+
+  app.delete(
+    "/api/conversations/:id/messages/:mid",
+    { preHandler: requireApiAuth },
+    async (req, reply) => {
+      const { id, mid } = req.params as { id: string; mid: string };
+      const conv = await getConversation(req.user.sub, id);
+      if (!conv) {
+        reply.code(404).send({ error: "not found" });
+        return;
+      }
+      await deleteMessagesFrom(id, mid);
       reply.send({ ok: true });
     },
   );

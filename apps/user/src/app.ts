@@ -28,6 +28,14 @@ export async function buildApp() {
   await app.register(formbody);
   await app.register(multipart, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 
+  app.addHook("onSend", async (_req, reply, payload) => {
+    reply
+      .header("x-content-type-options", "nosniff")
+      .header("x-frame-options", "SAMEORIGIN")
+      .header("referrer-policy", "no-referrer");
+    return payload;
+  });
+
   app.get("/health", async () => ({ ok: true }));
 
   await app.register(registerAuthRoutes);

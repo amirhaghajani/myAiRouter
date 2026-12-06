@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lt } from "drizzle-orm";
+import { and, asc, desc, eq, lt, lte } from "drizzle-orm";
 import { db } from "./db";
 import { conversations, chatFiles, messageFiles, messages, requests } from "./schema";
 
@@ -14,6 +14,23 @@ export async function deleteConversation(userId: string, id: string) {
   await db
     .delete(conversations)
     .where(and(eq(conversations.id, id), eq(conversations.userId, userId)));
+}
+
+export async function deleteMessagesFrom(conversationId: string, messageId: string) {
+  const [message] = await db
+    .select()
+    .from(messages)
+    .where(eq(messages.id, messageId))
+    .limit(1);
+  if (!message) return;
+  await db
+    .delete(messages)
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        lte(messages.createdAt, message.createdAt),
+      ),
+    );
 }
 
 export async function createConversation(userId: string, clientModelName: string) {

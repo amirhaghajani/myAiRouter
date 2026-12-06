@@ -522,6 +522,16 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       .bubble.user { background:#2563eb; align-self: flex-start; }
       .bubble.assistant { background:#0f172a; border:1px solid #334155; align-self: flex-end; }
       .meta { font-size:12px; color:#94a3b8; margin-top:6px; font-variant-numeric: tabular-nums; }
+      .acts { display:flex; gap:6px; margin-top:6px; }
+      .acts button { width:auto; padding:2px 8px; margin:0; font-size:12px; background:transparent; border:1px solid #334155; color:#93c5fd; }
+      .bubble.assistant pre { background:#020617; padding:8px; border-radius:8px; overflow:auto; }
+      .bubble.assistant code { font-family: ui-monospace, monospace; }
+      .bubble.assistant p { margin:4px 0; }
+      .bubble h1 { font-size: 16px; } .bubble h2 { font-size: 15px; } .bubble h3 { font-size: 14px; }
+      .bubble ul { margin: 4px 0; padding-right: 18px; }
+      .bubble pre { direction: ltr; text-align: left; }
+      .bubble code { display: inline; background: #020617; padding: 1px 4px; border-radius: 4px; }
+      .bubble pre code { background: transparent; padding: 0; }
       .attach { display:block; max-width: 220px; max-height: 220px; border-radius:8px; margin-top:6px; }
       .composer { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
       .choose { display:inline-flex; align-items:center; gap:6px; align-self:flex-start; background:#1e293b; border:1px solid #334155; border-radius:8px; padding:6px 10px; cursor:pointer; font-size:13px; color:#93c5fd; margin:0; }
@@ -556,6 +566,7 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
           <form id="composer">
             <textarea id="inp" rows="1" placeholder="پیام خود را بنویسید…"></textarea>
             <button type="submit">ارسال</button>
+            <button type="button" id="stopBtn" onclick="stopGen()" style="display:none">توقف</button>
           </form>
         </div>
       </main>
@@ -564,10 +575,42 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       const $ = (id) => document.getElementById(id);
       let convId = null;
       let uploadedFileId = null;
+      let controller = null;
       let oldest = null;
       let hasMore = false;
       let loading = false;
       const esc = (s) => (s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const F = String.fromCharCode(96);
+      function mdText(t) {
+        let x = esc(t);
+        const inline = x.split(F);
+        x = inline.map(function (p, i) { return i % 2 ? "<code>" + p.replace(/\\n/g, " ").trim() + "</code>" : p; }).join("");
+        x = x.replace(/^### (.*)$/gm, "<h3>$1</h3>");
+        x = x.replace(/^## (.*)$/gm, "<h2>$1</h2>");
+        x = x.replace(/^# (.*)$/gm, "<h1>$1</h1>");
+        x = x.replace(/^\\s*[-*] (.*)$/gm, "<li>$1</li>");
+        x = x.replace(/^\\s*\\d+\\. (.*)$/gm, "<li>$1</li>");
+        x = x.replace(/(<li>[\\s\\S]*?<\\/li>)(?!\\s*<li>)/g, "<ul>$1</ul>");
+        x = x.replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
+        x = x.replace(/\\*([^*]+)\\*/g, "<em>$1</em>");
+        x = x.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, '<a href="$2" target="_blank">$1</a>');
+        x = x.replace(/\\n{2,}/g, "</p><p>");
+        return "<p>" + x + "</p>";
+      }
+      function md(s) {
+        const fence = F + F + F;
+        const parts = String(s || "").split(fence);
+        let out = "";
+        for (let i = 0; i < parts.length; i++) {
+          if (i % 2 === 1) {
+            const code = parts[i].replace(/^[^\\n]*\\n/, "").replace(/\\n$/, "");
+            out += '<pre dir="ltr"><code>' + esc(code) + "</code></pre>";
+          } else {
+            out += mdText(parts[i]);
+          }
+        }
+        return out;
+      }
       async function loadConvs() {
         const res = await fetch("/api/conversations");
         const items = await res.json();
@@ -592,7 +635,7 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         const res = await fetch("/api/conversations/" + convId);
         const data = await res.json();
         $("model").value = data.conversation.clientModelName;
-        $("msgs").innerHTML = data.messages.map(renderMsg).join("");
+        $("msgs").innerHTML = data.messages.map(function (m, i) { return renderMsg(m, i === data.messages.length - 1); }).join("");
         oldest = data.messages.length ? data.messages[0].createdAt : null;
         hasMore = !!data.hasMore;
         $("msgs").scrollTop = $("msgs").scrollHeight;
@@ -613,7 +656,7 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       $("msgs").addEventListener("scroll", function () {
         if ($("msgs").scrollTop <= 40) loadOlder();
       });
-      function renderMsg(m) {
+      function renderMsg(m, last) {
         const cls = m.role === "user" ? "user" : "assistant";
         let meta = "";
         if (m.role !== "user" && m.promptTokens !== null) {
@@ -622,7 +665,14 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         const files = (m.attachments || []).map(function (a) {
           return '<img class="attach" src="/api/files/' + a.id + '" alt="' + esc(a.name) + '">';
         }).join("");
-        return '<div class="bubble ' + cls + '">' + esc(m.content) + files + meta + "</div>";
+        const body = cls === "assistant" ? md(m.content) : esc(m.content);
+        const acts = '<div class="acts"><button type="button" onclick="copyMsg(this)">کپی</button>' +
+          (cls === "user"
+            ? '<button type="button" onclick="editMsg(\\'' + m.id + '\\')">ویرایش</button>'
+            : last ? '<button type="button" onclick="regen()">بازتولید</button>' : "") +
+          "</div>";
+        const rtl = /[\u0600-\u06FF]/.test(m.content || "");
+        return '<div class="bubble ' + cls + '" dir="' + (rtl ? "rtl" : "ltr") + '" data-mid="' + m.id + '">' + body + files + meta + acts + "</div>";
       }
       $("model").addEventListener("change", async () => {
         if (!convId) return;
@@ -659,6 +709,33 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         $("attachment").innerHTML = "";
         $("fileInput").value = "";
       }
+      function copyMsg(btn) {
+        const text = btn.closest(".bubble").textContent;
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { alert("کپی شد"); });
+        else alert(text);
+      }
+      async function editMsg(id) {
+        const bubble = document.querySelector('[data-mid="' + id + '"]');
+        const old = bubble ? bubble.textContent : "";
+        const next = prompt("ویرایش پیام:", old);
+        if (!next || !next.trim()) return;
+        await fetch("/api/conversations/" + convId + "/messages/" + id, { method: "DELETE" });
+        await loadMsgs();
+        $("inp").value = next;
+        $("inp").focus();
+      }
+      async function regen() {
+        const assistants = document.querySelectorAll(".bubble.assistant");
+        const lastAssistant = assistants[assistants.length - 1];
+        const users = document.querySelectorAll(".bubble.user");
+        const lastUser = users[users.length - 1];
+        if (!lastAssistant || !lastUser) return;
+        await fetch("/api/conversations/" + convId + "/messages/" + lastAssistant.dataset.mid, { method: "DELETE" });
+        $("inp").value = lastUser.textContent;
+        await loadMsgs();
+        $("composer").requestSubmit();
+      }
+      function stopGen() { if (controller) controller.abort(); }
       $("composer").addEventListener("submit", async (e) => {
         e.preventDefault();
         const text = $("inp").value.trim();
@@ -681,7 +758,14 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         $("msgs").appendChild(assistant);
         $("msgs").scrollTop = $("msgs").scrollHeight;
         try {
-          const res = await fetch("/api/conversations/" + convId + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text, fileIds: fileId ? [fileId] : [] }) });
+          controller = new AbortController();
+          $("stopBtn").style.display = "";
+          const res = await fetch("/api/conversations/" + convId + "/messages", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ content: text, fileIds: fileId ? [fileId] : [] }),
+            signal: controller.signal,
+          });
           if (!res.ok || !res.body) {
             assistant.textContent = "خطا در ارسال پیام";
             return;
@@ -727,9 +811,12 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
             $("msgs").scrollTop = $("msgs").scrollHeight;
           }
           await loadConvs();
-        } catch {
-          assistant.textContent = "خطا در ارتباط با سرور";
+        } catch (err) {
+          if (err && err.name === "AbortError") assistant.textContent += " (متوقف شد)";
+          else assistant.textContent = "خطا در ارتباط با سرور";
         } finally {
+          controller = null;
+          $("stopBtn").style.display = "none";
           btn.disabled = false;
           btn.textContent = "ارسال";
           $("inp").disabled = false;
