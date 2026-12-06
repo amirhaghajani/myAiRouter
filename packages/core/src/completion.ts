@@ -17,7 +17,7 @@ import { computeSellRates } from "./public-models";
 import { apiKeys, providerModels, providers, requests, users } from "./schema";
 import { getPricingSettings } from "./settings";
 import { config } from "./config";
-import { detectLanguage, shouldSearch, webSearch, webSearchTool } from "./search";
+import { detectLanguage, formatSearchContext, shouldSearch, webSearch, webSearchTool } from "./search";
 import type { CompletionRequest } from "./upstream";
 import { callUpstream, openUpstreamStream, parseUsage } from "./upstream";
 
@@ -85,6 +85,7 @@ async function runToolRound(
       content: string;
     }[] = [];
     const citations: { title: string; url: string }[] = [];
+    const allResults: { title: string; url: string; content: string }[] = [];
 
     for (const searchCall of searchCalls) {
       const query = JSON.parse(searchCall.function.arguments || "{}").query || "";
@@ -94,6 +95,7 @@ async function runToolRound(
         language: detectLanguage(query),
       });
       console.log("[search] query:", query, "results:", results.length);
+      allResults.push(...results);
       citations.push(...results.map((r) => ({ title: r.title, url: r.url })));
       toolMessages.push({
         role: "tool",
@@ -106,6 +108,10 @@ async function runToolRound(
       ...messages,
       { role: "assistant", content: null, tool_calls: toolCalls },
       ...toolMessages,
+      {
+        role: "system",
+        content: `Live web results (use these to answer the user's question now; cite the sources):\n${formatSearchContext(allResults)}`,
+      },
     ];
     const json = await callUpstream(provider, { ...body, messages: finalMessages });
 
