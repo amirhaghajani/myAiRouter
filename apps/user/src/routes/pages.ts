@@ -14,7 +14,8 @@ export async function registerPageRoutes(app: FastifyInstance) {
   });
 
   app.get("/api/me", { preHandler: requireAuth }, async (req, reply) => {
-    reply.send({ email: req.user.email });
+    const summary = await getWalletSummary(req.user.sub);
+    reply.send({ email: req.user.email, balance: summary.balance });
   });
 
   app.get("/api/usage/stats", { preHandler: requireAuth }, async (req, reply) => {
@@ -30,9 +31,19 @@ export async function registerPageRoutes(app: FastifyInstance) {
     }
     const summary = await getWalletSummary(req.user.sub);
     const period = (req.query as { period?: string } | undefined)?.period ?? "month";
-    reply
-      .type("text/html")
-      .send(dashboardPage({ email: user.email, balance: summary.balance }, period));
+    const stats = await getUserUsageStats(req.user.sub, period);
+    reply.type("text/html").send(
+      dashboardPage(
+        {
+          email: user.email,
+          balance: summary.balance,
+          totalGranted: summary.totalGranted,
+          totalSpent: stats.totalSpent.toFixed(6),
+          totalRequests: stats.totalRequests,
+        },
+        period,
+      ),
+    );
   });
 
   app.get("/wallet", { preHandler: requireAuth }, async (req, reply) => {

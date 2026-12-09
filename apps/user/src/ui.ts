@@ -145,6 +145,61 @@ const styles = `
   button { min-height:40px; }
   .acts button, .copy { min-height:32px; }
   .wrap { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  :root { --bg:#070D1A; --panel:#111C33; --panel-2:#0F1A2E; --line:#24365C; --line-soft:rgba(125,211,252,.14); --text:#E6EDF7; --muted:#94A3BF; --accent:#2DD4BF; --accent-2:#F5B841; --danger:#f87171; --radius:16px; --shadow:0 18px 45px rgba(0,0,0,.28); }
+  body { background: radial-gradient(900px 480px at 100% -10%, rgba(45,212,191,.10), transparent 60%), radial-gradient(800px 500px at 0% 110%, rgba(245,184,65,.07), transparent 55%), var(--bg); line-height:1.65; }
+  .skip-link { position:absolute; inset-inline-start:12px; top:-48px; z-index:100; background:var(--accent); color:#04211D; padding:8px 12px; border-radius:8px; font-weight:700; transition:top .15s; }
+  .skip-link:focus { top:8px; text-decoration:none; }
+  .sidebar { width:min(252px, 86vw); background:linear-gradient(180deg,#0D1830,#0A1326); padding:16px 12px; box-shadow:12px 0 35px rgba(0,0,0,.18); }
+  .sidebar .brand { margin-bottom:10px; padding:14px 10px; border-radius:10px; background-color:#141F36; background-image:linear-gradient(45deg, transparent 46%, rgba(45,212,191,.18) 47% 53%, transparent 54%), linear-gradient(-45deg, transparent 46%, rgba(245,184,65,.14) 47% 53%, transparent 54%); background-size:16px 16px; }
+  .sidebar nav a { display:flex; align-items:center; gap:10px; min-height:42px; border:1px solid transparent; }
+  .sidebar nav a:hover { border-color:var(--line-soft); }
+  .sidebar nav a.active { border-color:rgba(45,212,191,.28); background:linear-gradient(90deg, rgba(45,212,191,.14), rgba(45,212,191,.04)); }
+  .nav-icon { width:20px; height:20px; flex:0 0 20px; display:grid; place-items:center; }
+  .nav-icon svg { width:19px; height:19px; }
+  .nav { min-height:54px; box-shadow:0 8px 24px rgba(0,0,0,.16); }
+  .menu-btn, .profile-btn { min-height:42px; }
+  .card { border-radius:var(--radius); border-color:var(--line-soft); background:linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0)), var(--panel); box-shadow:var(--shadow); }
+  .card:hover { border-color:rgba(125,211,252,.22); }
+  .wrap > .card:first-child { overflow:hidden; }
+  input, select, textarea { border-radius:10px; transition:border-color .15s, box-shadow .15s; }
+  input:focus, select:focus, textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(45,212,191,.18); outline:none; }
+  button { border-radius:10px; font-weight:600; transition:transform .15s, background .15s, border-color .15s; }
+  button:hover { transform:translateY(-1px); }
+  button:disabled { opacity:.55; cursor:not-allowed; transform:none; }
+  .btn-primary { display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:9px 16px; border-radius:10px; background:linear-gradient(135deg,#0D9488,#14B8A6); color:#fff; font-weight:700; text-decoration:none; }
+  .btn-primary:hover { text-decoration:none; filter:brightness(1.08); }
+  .btn-ghost { display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:9px 16px; border-radius:10px; border:1px solid var(--line); color:var(--text); text-decoration:none; background:rgba(255,255,255,.02); }
+  .btn-ghost:hover { border-color:var(--accent); text-decoration:none; }
+  .eyebrow { color:var(--accent); font-size:12px; font-weight:700; margin:0 0 4px; }
+  .hero { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(220px,.65fr); gap:20px; align-items:end; }
+  .hero .filters { grid-column:1 / -1; }
+  .hero-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; }
+  .stat-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:14px; }
+  .stat { background:rgba(2,6,23,.38); border:1px solid var(--line-soft); border-radius:12px; padding:12px; min-width:0; }
+  .stat strong { display:block; font-size:18px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .stat span { color:var(--muted); font-size:12px; }
+  .table-wrap { border-radius:12px; }
+  thead th { position:sticky; top:0; background:#0D1830; z-index:1; }
+  tbody tr:hover { background:rgba(45,212,191,.045); }
+  .conv-main.active { background:rgba(45,212,191,.13); color:#99F6E4; border-radius:8px; }
+  .aside-title { font-size:14px; margin:0 0 10px; color:var(--muted); }
+  .chat aside { background:linear-gradient(180deg,#111C33,#0D1830); }
+  .chat main { background:linear-gradient(180deg,#111C33,#0C162A); box-shadow:var(--shadow); }
+  .bubble.user { background:linear-gradient(135deg,#0D9488,#2563EB); box-shadow:0 8px 20px rgba(13,148,136,.22); }
+  .bubble.assistant { background:#0A1326; box-shadow:0 8px 20px rgba(0,0,0,.18); }
+  .composer { position:sticky; bottom:0; background:linear-gradient(180deg, transparent, rgba(10,19,38,.92) 28%); padding-top:10px; }
+  .chart-fallback ul { padding-inline-start:18px; margin:6px 0; }
+  @media (max-width:720px) {
+    .sidebar { width:min(252px, 86vw); }
+    .hero { grid-template-columns:1fr; }
+    .stat-grid { grid-template-columns:1fr 1fr; }
+    .stat:last-child { grid-column:1 / -1; }
+    .bubble { max-width:92%; }
+    .hero-actions .btn-primary, .hero-actions .btn-ghost { flex:1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
+  }
 `;
 
 const esc = (value: string) =>
@@ -168,24 +223,34 @@ const navItems: [string, string][] = [
   ["/models", "مدل‌ها"],
 ];
 
+const navIcons: Record<string, string> = {
+  "/": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  "/chat": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/></svg>',
+  "/keys": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l3 3"/></svg>',
+  "/topup": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>',
+  "/wallet": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  "/models": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>',
+};
+
 export function layout(title: string, body: string, wide = false, nav = true): string {
   const active = navItems.find(([, label]) => label === title)?.[0];
   const links = navItems
     .map(
       ([href, label]) =>
-        `<a href="${href}"${href === active ? ' class="active"' : ""}>${label}</a>`,
+        `<a href="${href}"${href === active ? ' class="active"' : ""}${href === active ? ' aria-current="page"' : ""}><span class="nav-icon" aria-hidden="true">${navIcons[href] ?? ""}</span><span>${label}</span></a>`,
     )
     .join("");
   const content = nav
-    ? `<div class="app">
-        <aside class="sidebar" id="sidebar">
+    ? `<a class="skip-link" href="#main">رفتن به محتوای اصلی</a>
+      <div class="app">
+        <aside class="sidebar" id="sidebar" aria-label="منوی اصلی">
           <a class="brand" href="/">مسیریاب هوش مصنوعی</a>
-          <nav>${links}</nav>
+          <nav aria-label="ناوبری اصلی">${links}</nav>
           <form method="post" action="/logout" class="side-logout"><button type="submit">خروج</button></form>
         </aside>
         <div class="overlay" id="overlay"></div>
         <header class="nav">
-          <button class="menu-btn" id="menuBtn" aria-label="باز و بسته کردن منو">☰</button>
+          <button class="menu-btn" id="menuBtn" aria-label="باز و بسته کردن منو" aria-expanded="true" aria-controls="sidebar">☰</button>
           <a class="brand" href="/">مسیریاب</a>
           <div class="profile">
             <button class="profile-btn" id="profileBtn" aria-haspopup="menu" aria-expanded="false" aria-label="منوی کاربر">
@@ -194,14 +259,14 @@ export function layout(title: string, body: string, wide = false, nav = true): s
               <span class="chev" aria-hidden="true">▾</span>
             </button>
             <div class="profile-menu" id="profileMenu" role="menu" hidden>
-              <div class="profile-info"><strong id="menuName">کاربر</strong><span id="menuEmail" class="muted"></span></div>
+              <div class="profile-info"><strong id="menuName">کاربر</strong><span id="menuEmail" class="muted"></span><span id="menuBalance" class="muted"></span></div>
               <form method="post" action="/logout"><button type="submit" class="logout">خروج</button></form>
             </div>
           </div>
         </header>
-        <div class="wrap${wide ? " wide" : ""}">${body}</div>
+        <main class="wrap${wide ? " wide" : ""}" id="main" tabindex="-1">${body}</main>
       </div>`
-    : `<div class="wrap${wide ? " wide" : ""}">${body}</div>`;
+    : `<main class="wrap${wide ? " wide" : ""}" id="main" tabindex="-1">${body}</main>`;
   return `<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0B1220">
@@ -235,13 +300,19 @@ window.apiFetch = async function (url, init) {
 (function () {
   var b = document.getElementById("menuBtn"), o = document.getElementById("overlay"), body = document.body;
   if (b) {
+    function syncMenuAria() {
+      var open = window.innerWidth <= 720 ? body.classList.contains("menu-open") : !body.classList.contains("menu-hidden");
+      b.setAttribute("aria-expanded", String(open));
+    }
     if (localStorage.getItem("menu") === "hidden" && window.innerWidth > 720) body.classList.add("menu-hidden");
+    syncMenuAria();
     b.addEventListener("click", function () {
       if (window.innerWidth <= 720) body.classList.toggle("menu-open");
       else {
         body.classList.toggle("menu-hidden");
         localStorage.setItem("menu", body.classList.contains("menu-hidden") ? "hidden" : "shown");
       }
+      syncMenuAria();
     });
     if (o) o.addEventListener("click", function () { body.classList.remove("menu-open"); });
     document.querySelectorAll(".sidebar nav a").forEach(function (a) {
@@ -249,13 +320,15 @@ window.apiFetch = async function (url, init) {
     });
     var pb = document.getElementById("profileBtn"), pm = document.getElementById("profileMenu");
     if (pb && pm) {
-      fetch("/api/me").then(function (r) { return r.json(); }).then(function (u) {
+      apiFetch("/api/me").then(function (u) {
         var email = u.email || "";
         var name = email.split("@")[0] || "کاربر";
         document.getElementById("avatar").textContent = name.charAt(0).toUpperCase();
         document.getElementById("profileName").textContent = name;
         document.getElementById("menuName").textContent = name;
         document.getElementById("menuEmail").textContent = email;
+        var mb = document.getElementById("menuBalance");
+        if (mb && u.balance !== undefined) mb.textContent = "موجودی: " + Number(u.balance).toFixed(6);
       }).catch(function () {});
       function closeProfile() { pm.hidden = true; pb.setAttribute("aria-expanded", "false"); }
       pb.addEventListener("click", function (e) {
@@ -393,12 +466,20 @@ export function walletPage(user: {
   return layout(
     "پرداخت و مصرف",
     `<div class="card">
-      <h1>پرداخت و مصرف</h1>
+      <p class="eyebrow">پرداخت و مصرف</p>
+      <h1>کیف پول</h1>
       <p class="muted">کاربر: <strong>${esc(user.email)}</strong></p>
       <p class="muted">موجودی قابل استفاده</p>
       <div class="balance">${fmt(user.balance)}</div>
-      <p class="muted">مجموع شارژ شده: ${fmt(user.totalGranted)} · مجموع مصرف شده: ${fmt(user.totalSpent)}</p>
-      <p><a href="/topup">شارژ حساب ←</a></p>
+      <div class="stat-grid" aria-label="خلاصه کیف پول">
+        <div class="stat"><strong>${fmt(user.balance)}</strong><span>موجودی فعلی</span></div>
+        <div class="stat"><strong>${fmt(user.totalGranted)}</strong><span>مجموع شارژ شده</span></div>
+        <div class="stat"><strong>${fmt(user.totalSpent)}</strong><span>مجموع مصرف شده</span></div>
+      </div>
+      <div class="hero-actions">
+        <a class="btn-primary" href="/topup">شارژ حساب</a>
+        <a class="btn-ghost" href="/">بازگشت به داشبورد</a>
+      </div>
       <form method="post" action="/logout"><button type="submit">خروج</button></form>
     </div>
 
@@ -426,7 +507,13 @@ export function walletPage(user: {
 }
 
 export function dashboardPage(
-  user: { email: string; balance: string },
+  user: {
+    email: string;
+    balance: string;
+    totalGranted?: string;
+    totalSpent?: string;
+    totalRequests?: number;
+  },
   period = "month",
 ): string {
   const periods: [string, string][] = [
@@ -436,14 +523,26 @@ export function dashboardPage(
   ];
   return layout(
     "داشبورد",
-    `<div class="card">
-      <h1>داشبورد</h1>
-      <p class="muted">کاربر: <strong>${esc(user.email)}</strong></p>
-      <p class="muted">موجودی</p>
-      <div class="balance">${fmt(user.balance)}</div>
+    `<div class="card hero">
       <div class="links">
         <a href="/wallet">پرداخت</a>
         <a href="/chat">گفتگو</a>
+      </div>
+      <div>
+        <p class="eyebrow">نمای کلی حساب</p>
+        <h1>داشبورد</h1>
+        <p class="muted">کاربر: <strong>${esc(user.email)}</strong></p>
+        <p class="muted">موجودی قابل استفاده</p>
+        <div class="balance">${fmt(user.balance)}</div>
+        <div class="hero-actions">
+          <a class="btn-primary" href="/chat">شروع گفتگو</a>
+          <a class="btn-ghost" href="/topup">شارژ حساب</a>
+        </div>
+      </div>
+      <div class="stat-grid" aria-label="خلاصه مصرف">
+        <div class="stat"><strong>${fmt(user.totalGranted ?? "0")}</strong><span>مجموع شارژ شده</span></div>
+        <div class="stat"><strong>${fmt(user.totalSpent ?? "0")}</strong><span>مجموع مصرف شده</span></div>
+        <div class="stat"><strong>${user.totalRequests ?? 0}</strong><span>تعداد درخواست</span></div>
       </div>
       <div class="filters">
         ${periods
@@ -603,7 +702,8 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       @media (max-width: 720px) { .chat { flex-direction:column; height:auto; min-height:0; } .chat aside { width:auto; max-height:190px; } .chat main { min-height: 420px; } }
     </style>
     <div class="chat">
-      <aside>
+      <aside aria-label="فهرست گفتگوها">
+        <h2 class="aside-title">گفتگوها</h2>
         <div class="row">
           <select id="model" aria-label="مدل">${options}</select>
           <button type="button" onclick="newChat()">جدید</button>
@@ -611,12 +711,12 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         <ul id="convs"></ul>
       </aside>
       <main>
-        <div id="msgs"></div>
+        <div id="msgs" role="log" aria-label="پیام‌های گفتگو" aria-live="polite"></div>
         <div class="composer">
           <label class="choose">＋ افزودن تصویر<input type="file" id="fileInput" accept="image/*" hidden></label>
           <div id="attachment" class="thumbs"></div>
           <form id="composer">
-            <textarea id="inp" rows="1" placeholder="پیام خود را بنویسید…"></textarea>
+            <textarea id="inp" rows="1" aria-label="متن پیام" placeholder="پیام خود را بنویسید…"></textarea>
             <button type="submit">ارسال</button>
             <button type="button" id="stopBtn" onclick="stopGen()" style="display:none">توقف</button>
           </form>
@@ -681,7 +781,7 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       async function loadConvs() {
         try {
           const items = await apiFetch("/api/conversations");
-          $("convs").innerHTML = items.map((c) => '<li><button type="button" class="conv-main" onclick="selectConv(\\'' + c.id + '\\')">' + esc(c.title) + '</button><button type="button" class="del" aria-label="حذف گفتگو" onclick="event.stopPropagation();delConv(\\'' + c.id + '\\')">×</button></li>').join("");
+          $("convs").innerHTML = items.map((c) => '<li><button type="button" class="conv-main' + (c.id === convId ? ' active' : '') + '" onclick="selectConv(\\'' + c.id + '\\')">' + esc(c.title) + '</button><button type="button" class="del" aria-label="حذف گفتگو" onclick="event.stopPropagation();delConv(\\'' + c.id + '\\')">×</button></li>').join("");
         } catch (err) { toast(err.message, "error"); }
       }
       async function delConv(id) {
