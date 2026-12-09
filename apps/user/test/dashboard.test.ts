@@ -41,6 +41,21 @@ afterAll(async () => {
 });
 
 describe("user dashboard", () => {
+  it("renders chart fallbacks and shared UI helpers", async () => {
+    const app = await buildApp();
+    const cookie = await login(app);
+    const res = await app.inject({ method: "GET", url: "/", headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('id="modelSummary"');
+    expect(res.body).toContain('id="keySummary"');
+    expect(res.body).toContain('id="surfaceSummary"');
+    expect(res.body).toContain("window.apiFetch");
+    expect(res.body).toContain("window.toast");
+    expect(res.body).not.toContain("alert(");
+    expect(res.body).not.toContain("prompt(");
+    await app.close();
+  });
+
   it("shows balance and transaction history", async () => {
     const app = await buildApp();
     const cookie = await login(app);

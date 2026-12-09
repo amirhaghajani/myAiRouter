@@ -39,6 +39,12 @@ const schema = z.object({
     .transform((v) => v === "true"),
   UPLOAD_DIR: z.string().default("uploads"),
   SEARXNG_URL: z.string().optional(),
+  DEBUG_LLM_LOGS: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  UPSTREAM_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+  SEARCH_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });
 
 export const config = schema.parse(process.env);

@@ -57,9 +57,9 @@ export async function webSearch(
     if (opts.language) params.set("language", opts.language);
 
     const url = `${config.SEARXNG_URL.replace(/\/+$/, "")}/search?${params.toString()}`;
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(config.SEARCH_TIMEOUT_MS) });
     if (!res.ok) {
-      console.log("[search] http", res.status);
+      if (config.DEBUG_LLM_LOGS) console.log("[search] http", res.status);
       return [];
     }
     const json = (await res.json()) as { results?: SearchResult[] };
@@ -67,7 +67,7 @@ export async function webSearch(
       .filter((r) => (r.content ?? "").length > 40)
       .slice(0, 10);
   } catch (err) {
-    console.log("[search] error:", (err as Error).message);
+    if (config.DEBUG_LLM_LOGS) console.log("[search] error:", (err as Error).message);
     return [];
   }
 }

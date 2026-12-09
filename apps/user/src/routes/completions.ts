@@ -28,6 +28,8 @@ export async function registerCompletionRoutes(app: FastifyInstance) {
 
     const key = req.headers["idempotency-key"];
     const idempotencyKey = typeof key === "string" && key.trim() ? key.trim() : null;
+    const controller = new AbortController();
+    reply.raw.once("close", () => controller.abort());
 
     if (body.stream === true) {
       reply.hijack();
@@ -38,6 +40,8 @@ export async function registerCompletionRoutes(app: FastifyInstance) {
         "api",
         (req as unknown as { apiKeyId: string }).apiKeyId,
         reply.raw as unknown as import("@ai-router/core/completion").StreamSink,
+        undefined,
+        controller.signal,
       );
       if (result.kind === "error") {
         reply.raw.writeHead(result.status, { "content-type": "application/json" });
@@ -57,6 +61,7 @@ export async function registerCompletionRoutes(app: FastifyInstance) {
       idempotencyKey,
       "api",
       (req as unknown as { apiKeyId: string }).apiKeyId,
+      controller.signal,
     );
 
     if (result.kind === "ok" || result.kind === "replay") {

@@ -30,9 +30,35 @@ export type CompletionResult =
 const n = (value: string | number) => Number(value);
 const s = (value: number) => value.toFixed(6);
 
-function estimatePromptTokens(body: CompletionRequest): number {
-  const chars = body.messages.reduce((acc, m) => acc + (m.content?.length ?? 0), 0);
+export function estimatePromptTokens(
+  messages: CompletionRequest["messages"],
+): number {
+  let chars = 0;
+  for (const message of messages) {
+    chars += message.role.length + 4;
+    if (typeof message.content === "string") {
+      chars += message.content.length;
+    } else if (Array.isArray(message.content)) {
+      for (const part of message.content) {
+        if (part.type === "text") chars += part.text.length;
+        else chars += 4000; // conservative vision allowance; roughly 1000 tokens
+      }
+    }
+    if (message.tool_calls) chars += JSON.stringify(message.tool_calls).length;
+    if (message.tool_call_id) chars += message.tool_call_id.length;
+  }
   return Math.max(1, Math.ceil(chars / 4));
+}
+
+export function sumUsage(
+  a: { promptTokens: number; completionTokens: number; cachedTokens: number },
+  b: { promptTokens: number; completionTokens: number; cachedTokens: number },
+) {
+  return {
+    promptTokens: a.promptTokens + b.promptTokens,
+    completionTokens: a.completionTokens + b.completionTokens,
+    cachedTokens: a.cachedTokens + b.cachedTokens,
+  };
 }
 
 type ToolRound = {
@@ -40,24 +66,62 @@ type ToolRound = {
   citations: string | null;
   json: unknown;
   estimateCost: string;
+  usage: { promptTokens: number; completionTokens: number; cachedTokens: number };
+  providerSentAt: Date;
+  providerReceivedAt: Date;
 };
 
-async function runToolRound(
+function estimateCallCost(
+  provider: Awaited<ReturnType<typeof listRoutableProviderModels>>[number],
+  messages: CompletionRequest["messages"],
+  body: CompletionRequest,
+): string {
+  return s(
+    computeCost(
+      {
+        promptTokens: estimatePromptTokens(messages),
+        completionTokens: Math.max(1, Number(body.max_tokens ?? 256)),
+        cachedTokens: 0,
+      },
+      {
+        costIn: n(provider.costIn),
+        costCache: n(provider.costCache),
+        costOut: n(provider.costOut),
+      },
+    ).cost,
+  );
+}
+
+export async function runToolRound(
   provider: Awaited<ReturnType<typeof listRoutableProviderModels>>[number],
   body: CompletionRequest,
   messages: CompletionRequest["messages"],
+  signal?: AbortSignal,
 ): Promise<ToolRound> {
-  const estimateCost = s(n(provider.costOut));
-  const reserved = await reserveProviderBudget(provider.providerId, estimateCost);
-  if (!reserved) throw new Error("provider budget exhausted");
+  const providerSentAt = new Date();
+  const estimates: string[] = [];
+
+  const reserveCall = async (callMessages: CompletionRequest["messages"]) => {
+    const estimateCost = estimateCallCost(provider, callMessages, body);
+    const reserved = await reserveProviderBudget(provider.providerId, estimateCost);
+    if (!reserved) throw new Error("provider budget exhausted");
+    estimates.push(estimateCost);
+    return estimateCost;
+  };
 
   try {
-    const first = await callUpstream(provider, {
-      ...body,
-      messages,
-      tools: [webSearchTool],
-      tool_choice: "auto",
-    });
+    const firstEstimate = await reserveCall(messages);
+    const first = await callUpstream(
+      provider,
+      {
+        ...body,
+        messages,
+        tools: [webSearchTool],
+        tool_choice: "auto",
+      },
+      signal,
+    );
+    const firstUsage = parseUsage(first);
 
     const toolCalls =
       (
@@ -69,16 +133,23 @@ async function runToolRound(
                 function: { name: string; arguments: string };
               }[];
             };
-          };
+          }[];
         }
       ).choices?.[0]?.message?.tool_calls ?? [];
 
-    const call = toolCalls.find((c) => c.function.name === "web_search");
-    if (!call) {
-      return { messages, citations: null, json: first, estimateCost };
+    if (!toolCalls.length) {
+      return {
+        messages,
+        citations: null,
+        json: first,
+        estimateCost: firstEstimate,
+        usage: firstUsage,
+        providerSentAt,
+        providerReceivedAt: new Date(),
+      };
     }
 
-    const searchCalls = toolCalls.filter((c) => c.function.name === "web_search");
+    const supportedCalls = toolCalls.filter((c) => c.function.name === "web_search");
     const toolMessages: {
       role: string;
       tool_call_id: string;
@@ -86,15 +157,50 @@ async function runToolRound(
     }[] = [];
     const citations: { title: string; url: string }[] = [];
     const allResults: { title: string; url: string; content: string }[] = [];
+    const resultsByQuery = new Map<string, Awaited<ReturnType<typeof webSearch>>>();
 
-    for (const searchCall of searchCalls) {
-      const query = JSON.parse(searchCall.function.arguments || "{}").query || "";
-      const results = await webSearch(query, {
-        timeRange: shouldSearch(query) ? "day" : undefined,
-        categories: /news|خبر|اخبار/.test(query) ? "news" : undefined,
-        language: detectLanguage(query),
-      });
-      console.log("[search] query:", query, "results:", results.length);
+    for (const searchCall of toolCalls) {
+      if (searchCall.function.name !== "web_search") {
+        toolMessages.push({
+          role: "tool",
+          tool_call_id: searchCall.id,
+          content: JSON.stringify({ error: "unsupported tool" }),
+        });
+        continue;
+      }
+
+      let query = "";
+      try {
+        const parsed = JSON.parse(searchCall.function.arguments || "{}") as {
+          query?: unknown;
+        };
+        query = typeof parsed.query === "string" ? parsed.query.trim().slice(0, 500) : "";
+      } catch {
+        query = "";
+      }
+
+      if (!query) {
+        toolMessages.push({
+          role: "tool",
+          tool_call_id: searchCall.id,
+          content: JSON.stringify({ error: "invalid web_search query" }),
+        });
+        continue;
+      }
+
+      const cacheKey = query.toLowerCase().replace(/\s+/g, " ");
+      let results = resultsByQuery.get(cacheKey);
+      if (!results) {
+        results = await webSearch(query, {
+          timeRange: shouldSearch(query) ? "day" : undefined,
+          categories: /news|خبر|اخبار/.test(query) ? "news" : undefined,
+          language: detectLanguage(query),
+        });
+        resultsByQuery.set(cacheKey, results);
+      }
+      if (config.DEBUG_LLM_LOGS) {
+        console.log("[search] query:", query, "results:", results.length);
+      }
       allResults.push(...results);
       citations.push(...results.map((r) => ({ title: r.title, url: r.url })));
       toolMessages.push({
@@ -104,6 +210,7 @@ async function runToolRound(
       });
     }
 
+    void supportedCalls;
     const finalMessages = [
       ...messages,
       { role: "assistant", content: null, tool_calls: toolCalls },
@@ -113,16 +220,24 @@ async function runToolRound(
         content: `Live web results (use these to answer the user's question now; cite the sources):\n${formatSearchContext(allResults)}`,
       },
     ];
-    const json = await callUpstream(provider, { ...body, messages: finalMessages });
+
+    const secondEstimate = await reserveCall(finalMessages);
+    const json = await callUpstream(provider, { ...body, messages: finalMessages }, signal);
+    const totalEstimate = s(n(firstEstimate) + n(secondEstimate));
 
     return {
       messages: finalMessages,
       citations: JSON.stringify(citations),
       json,
-      estimateCost,
+      estimateCost: totalEstimate,
+      usage: sumUsage(firstUsage, parseUsage(json)),
+      providerSentAt,
+      providerReceivedAt: new Date(),
     };
   } catch (err) {
-    await refundProviderBudget(provider.providerId, estimateCost);
+    for (const estimate of estimates) {
+      await refundProviderBudget(provider.providerId, estimate);
+    }
     throw err;
   }
 }
@@ -133,6 +248,7 @@ export async function handleCompletion(
   idempotencyKey: string | null,
   surface: string,
   apiKeyId?: string | null,
+  signal?: AbortSignal,
 ): Promise<CompletionResult> {
   const clientModelName = body.model.trim();
 
@@ -188,9 +304,10 @@ export async function handleCompletion(
     costOut: n(sell.sellOut),
   };
 
+  const toolCallFactor = config.SEARXNG_URL ? 2 : 1;
   const estimateUsage = {
-    promptTokens: estimatePromptTokens(body),
-    completionTokens: Math.max(1, Number(body.max_tokens ?? 256)),
+    promptTokens: estimatePromptTokens(messages) * toolCallFactor,
+    completionTokens: Math.max(1, Number(body.max_tokens ?? 256)) * toolCallFactor,
     cachedTokens: 0,
   };
   const estimateSell = s(computeCost(estimateUsage, userSellRates).cost);
@@ -244,8 +361,8 @@ export async function handleCompletion(
   if (config.SEARXNG_URL && routable.length) {
     const provider = routable[0];
     try {
-      const tool = await runToolRound(provider, body, messages);
-      const usage = parseUsage(tool.json);
+      const tool = await runToolRound(provider, body, messages, signal);
+      const usage = tool.usage;
       const actualCost = computeCost(usage, {
         costIn: n(provider.costIn),
         costCache: n(provider.costCache),
@@ -256,24 +373,32 @@ export async function handleCompletion(
       await settleUserCredit(userId, estimateSell, s(actualSell), requestId);
       await settleProviderBudget(provider.providerId, tool.estimateCost, s(actualCost), requestId);
 
-      const responseText = JSON.stringify(tool.json);
+      const responseBody = { ...(tool.json as Record<string, unknown>), model: clientModelName };
+      const responseText = JSON.stringify(responseBody);
       await db
         .update(requests)
         .set({
           status: "completed",
           providerModelId: provider.id,
+          providerId: provider.providerId,
           actualSell: s(actualSell),
           actualCost: s(actualCost),
           citations: tool.citations,
           promptTokens: usage.promptTokens,
           completionTokens: usage.completionTokens,
           cachedTokens: usage.cachedTokens,
+          providerCostIn: provider.costIn,
+          providerCostCache: provider.costCache,
+          providerCostOut: provider.costOut,
+          providerSentAt: tool.providerSentAt,
+          providerReceivedAt: tool.providerReceivedAt,
+          userSentAt: new Date(),
           responseText,
           completedAt: new Date(),
         })
         .where(eq(requests.id, requestId));
 
-      return { kind: "ok", status: 200, body: tool.json };
+      return { kind: "ok", status: 200, body: responseBody };
     } catch (err) {
       lastError = (err as Error).message;
     }
@@ -307,7 +432,7 @@ export async function handleCompletion(
       .where(eq(requests.id, requestId));
 
     try {
-      const json = await callUpstream(provider, { ...body, messages });
+      const json = await callUpstream(provider, { ...body, messages }, signal);
       const providerReceivedAt = new Date();
       const usage = parseUsage(json);
       const actualCost = computeCost(usage, providerRates).cost;
@@ -528,6 +653,7 @@ export async function handleStreamingCompletion(
   apiKeyId: string | null,
   sink: StreamSink,
   onComplete?: (requestId: string) => Promise<void>,
+  signal?: AbortSignal,
 ): Promise<StreamResult> {
   const clientModelName = body.model.trim();
 
@@ -577,9 +703,10 @@ export async function handleStreamingCompletion(
     costOut: n(sell.sellOut),
   };
 
+  const toolCallFactor = config.SEARXNG_URL ? 2 : 1;
   const estimateUsage = {
-    promptTokens: estimatePromptTokens(body),
-    completionTokens: Math.max(1, Number(body.max_tokens ?? 256)),
+    promptTokens: estimatePromptTokens(messages) * toolCallFactor,
+    completionTokens: Math.max(1, Number(body.max_tokens ?? 256)) * toolCallFactor,
     cachedTokens: 0,
   };
   const estimateSell = s(computeCost(estimateUsage, userSellRates).cost);
@@ -633,8 +760,8 @@ export async function handleStreamingCompletion(
   if (config.SEARXNG_URL && routable.length) {
     const provider = routable[0];
     try {
-      const tool = await runToolRound(provider, body, messages);
-      const usage = parseUsage(tool.json);
+      const tool = await runToolRound(provider, body, messages, signal);
+      const usage = tool.usage;
       const actualCost = computeCost(usage, {
         costIn: n(provider.costIn),
         costCache: n(provider.costCache),
@@ -645,25 +772,33 @@ export async function handleStreamingCompletion(
       await settleUserCredit(userId, estimateSell, s(actualSell), requestId);
       await settleProviderBudget(provider.providerId, tool.estimateCost, s(actualCost), requestId);
 
-      const responseText = JSON.stringify(tool.json);
+      const responseBody = { ...(tool.json as Record<string, unknown>), model: clientModelName };
+      const responseText = JSON.stringify(responseBody);
       await db
         .update(requests)
         .set({
           status: "completed",
           providerModelId: provider.id,
+          providerId: provider.providerId,
           actualSell: s(actualSell),
           actualCost: s(actualCost),
           citations: tool.citations,
           promptTokens: usage.promptTokens,
           completionTokens: usage.completionTokens,
           cachedTokens: usage.cachedTokens,
+          providerCostIn: provider.costIn,
+          providerCostCache: provider.costCache,
+          providerCostOut: provider.costOut,
+          providerSentAt: tool.providerSentAt,
+          providerReceivedAt: tool.providerReceivedAt,
+          userSentAt: new Date(),
           responseText,
           completedAt: new Date(),
         })
         .where(eq(requests.id, requestId));
 
       sink.writeHead(200, SSE_HEADERS);
-      sink.write(`data: ${JSON.stringify(tool.json)}\n\n`);
+      sink.write(`data: ${JSON.stringify(responseBody)}\n\n`);
       if (onComplete) await onComplete(requestId);
       sink.end();
       return { kind: "started" };
@@ -707,7 +842,7 @@ export async function handleStreamingCompletion(
     let buffer = "";
 
     try {
-      const stream = await openUpstreamStream(provider, { ...body, messages });
+      const stream = await openUpstreamStream(provider, { ...body, messages }, signal);
       const reader = stream.getReader();
       const decoder = new TextDecoder();
 
@@ -755,7 +890,7 @@ export async function handleStreamingCompletion(
         usage.promptTokens > 0
           ? usage
           : {
-              promptTokens: estimatePromptTokens(body),
+              promptTokens: estimatePromptTokens(messages),
               completionTokens: Math.max(1, Math.ceil(content.length / 4)),
               cachedTokens: 0,
             };
@@ -791,7 +926,7 @@ export async function handleStreamingCompletion(
 
       if (headersSent) {
         const actualSell = computeCost(
-          { promptTokens: estimatePromptTokens(body), completionTokens: Math.max(1, Math.ceil(content.length / 4)), cachedTokens: 0 },
+          { promptTokens: estimatePromptTokens(messages), completionTokens: Math.max(1, Math.ceil(content.length / 4)), cachedTokens: 0 },
           userSellRates,
         ).cost;
         await settleUserCredit(userId, estimateSell, s(actualSell), requestId);

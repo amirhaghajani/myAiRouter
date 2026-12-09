@@ -37,6 +37,10 @@ describe("user API keys", () => {
     const res = await app.inject({ method: "GET", url: "/keys", headers: { cookie } });
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain("کلیدهای API");
+    expect(res.body).toContain('id="keyDialog"');
+    expect(res.body).toContain('id="keyName"');
+    expect(res.body).not.toContain("prompt(");
+    expect(res.body).not.toContain("alert(");
     await app.close();
   });
 

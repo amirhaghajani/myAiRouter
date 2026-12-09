@@ -3,7 +3,7 @@ import { config } from "./config";
 
 export async function sendEmail(to: string, subject: string, text: string): Promise<void> {
   if (!config.SMTP_URL) {
-    console.log(`[email] to=${to} subject=${subject}: ${text}`);
+    if (config.DEBUG_LLM_LOGS) console.log(`[email] to=${to} subject=${subject}: ${text}`);
     return;
   }
 
@@ -13,7 +13,7 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
 
 export async function notifyAdmin(subject: string, text: string): Promise<void> {
   if (!config.ADMIN_ALERT_EMAIL) {
-    console.log(`[admin alert] ${subject}: ${text}`);
+    if (config.DEBUG_LLM_LOGS) console.log(`[admin alert] ${subject}: ${text}`);
     return;
   }
   await sendEmail(config.ADMIN_ALERT_EMAIL, subject, text);

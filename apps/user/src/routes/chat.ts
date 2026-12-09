@@ -187,6 +187,8 @@ export async function registerChatRoutes(app: FastifyInstance) {
       }
       history.push({ role: "user", content: newParts });
 
+      const controller = new AbortController();
+      reply.raw.once("close", () => controller.abort());
       reply.hijack();
       const result = await handleStreamingCompletion(
         req.user.sub,
@@ -221,6 +223,7 @@ export async function registerChatRoutes(app: FastifyInstance) {
             })}\n\n`,
           );
         },
+        controller.signal,
       );
 
       if (result.kind === "error") {

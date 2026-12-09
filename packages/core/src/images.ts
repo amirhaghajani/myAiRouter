@@ -7,6 +7,7 @@ import {
   settleProviderBudget,
   settleUserCredit,
 } from "./accounting";
+import { config } from "./config";
 import { db } from "./db";
 import { saveChatFile } from "./files";
 import { listAllProviderModels, listRoutableProviderModels } from "./provider-models";
@@ -92,9 +93,16 @@ export async function generateImage(
       if (data.b64_json) {
         buffer = Buffer.from(data.b64_json, "base64");
       } else if (data.url) {
-        const imageRes = await fetch(data.url);
+        const parsedUrl = new URL(data.url);
+        if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+          throw new Error("provider returned an invalid image URL");
+        }
+        const imageRes = await fetch(parsedUrl, {
+          signal: AbortSignal.timeout(config.UPSTREAM_TIMEOUT_MS),
+        });
         if (!imageRes.ok) throw new Error(`image download failed: ${imageRes.status}`);
         buffer = Buffer.from(await imageRes.arrayBuffer());
+        if (buffer.length > 25 * 1024 * 1024) throw new Error("generated image too large");
       } else {
         throw new Error("provider returned no image");
       }

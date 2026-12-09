@@ -2,6 +2,7 @@ import { createHash, randomInt } from "node:crypto";
 import { and, desc, eq, gt } from "drizzle-orm";
 import { db } from "./db";
 import { emailCodes, users } from "./schema";
+import { config } from "./config";
 import { sendEmail } from "./notify";
 
 const hash = (code: string) => createHash("sha256").update(code).digest("hex");
@@ -14,7 +15,7 @@ export async function createEmailCode(userId: string, email: string): Promise<st
 
   const text = `کد تایید ایمیل شما: ${code}\nاین کد تا ۱۰ دقیقه معتبر است.`;
   await sendEmail(email, "کد تایید ایمیل", text);
-  console.log(`Verification code for ${email}: ${code}`);
+  if (config.DEBUG_LLM_LOGS) console.log(`Verification code for ${email}: ${code}`);
 
   return code;
 }

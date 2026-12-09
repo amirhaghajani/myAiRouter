@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "./db";
 import { clientModels, providerModelCostHistory, providerModels, providers } from "./schema";
 
@@ -62,9 +62,9 @@ export async function listAllProviderModels(): Promise<ProviderModelWithProvider
       costCache: providerModels.costCache,
       costOut: providerModels.costOut,
       priority: providerModels.priority,
-      supportsText: clientModels.supportsText,
-      supportsImageInput: clientModels.supportsImageInput,
-      supportsImageGeneration: clientModels.supportsImageGeneration,
+      supportsText: sql<boolean>`coalesce(${clientModels.supportsText}, false)`,
+      supportsImageInput: sql<boolean>`coalesce(${clientModels.supportsImageInput}, false)`,
+      supportsImageGeneration: sql<boolean>`coalesce(${clientModels.supportsImageGeneration}, false)`,
       enabled: providerModels.enabled,
       status: providerModels.status,
       providerStatus: providers.status,

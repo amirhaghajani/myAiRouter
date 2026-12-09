@@ -139,6 +139,17 @@ describe("chat site", () => {
     expect(request.status).toBe("completed");
   });
 
+  it("renders the accessible edit dialog without prompt usage", async () => {
+    const page = await api("/chat");
+    const html = await page.text();
+    expect(page.status).toBe(200);
+    expect(html).toContain('id="editDialog"');
+    expect(html).toContain('id="editText"');
+    expect(html).toContain("conv-main");
+    expect(html).not.toContain("prompt(");
+    expect(html).not.toContain("alert(");
+  });
+
   it("returns messages with usage and changes model", async () => {
     const created = await api("/api/conversations", {
       method: "POST",

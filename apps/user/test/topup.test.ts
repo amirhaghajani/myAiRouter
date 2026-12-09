@@ -52,6 +52,8 @@ describe("user top-up", () => {
     const page = await app.inject({ method: "GET", url: "/topup", headers: { cookie } });
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("شارژ حساب");
+    expect(page.body).toContain("acct-card");
+    expect(page.body).not.toContain("alert(");
 
     const payPage = await app.inject({
       method: "GET",

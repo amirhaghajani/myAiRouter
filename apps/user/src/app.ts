@@ -23,7 +23,7 @@ export async function buildApp() {
   await app.register(cookie);
   await app.register(jwt, {
     secret: config.JWT_SECRET,
-    cookie: { cookieName: "token" },
+    cookie: { cookieName: "token", signed: false },
   });
   await app.register(formbody);
   await app.register(multipart, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });

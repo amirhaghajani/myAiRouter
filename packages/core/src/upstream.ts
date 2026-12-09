@@ -1,3 +1,4 @@
+import { config } from "./config";
 import { decryptSecret } from "./crypto";
 import type { RoutableProviderModel } from "./provider-models";
 
@@ -28,6 +29,55 @@ export type ParsedUsage = {
   cachedTokens: number;
 };
 
+export function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const combined = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal;
+  return fetch(url, { ...init, signal: combined });
+}
+
+function summarizeMessages(messages: CompletionRequest["messages"]) {
+  return messages.map((message) => ({
+    role: message.role,
+    content:
+      typeof message.content === "string"
+        ? { type: "text", chars: message.content.length }
+        : Array.isArray(message.content)
+          ? message.content.map((part) =>
+              part.type === "text"
+                ? { type: "text", chars: part.text.length }
+                : { type: "image_url", chars: part.image_url.url.length },
+            )
+          : null,
+    toolCalls: message.tool_calls?.length ?? 0,
+  }));
+}
+
+function summarizeResponse(text: string) {
+  try {
+    const json = JSON.parse(text) as {
+      choices?: {
+        finish_reason?: string;
+        message?: { tool_calls?: { function?: { name?: string } }[] };
+      }[];
+      usage?: Record<string, unknown>;
+    };
+    return {
+      finishReason: json.choices?.[0]?.finish_reason ?? null,
+      toolNames:
+        json.choices?.[0]?.message?.tool_calls?.map((c) => c.function?.name ?? "unknown") ??
+        [],
+      usage: json.usage ?? null,
+    };
+  } catch {
+    return { bytes: text.length };
+  }
+}
+
 export function parseUsage(json: unknown): ParsedUsage {
   const usage = (json as { usage?: Record<string, unknown> })?.usage ?? {};
   const details =
@@ -42,25 +92,37 @@ export function parseUsage(json: unknown): ParsedUsage {
 export async function callUpstream(
   provider: RoutableProviderModel,
   body: CompletionRequest,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const base = provider.baseUrl.replace(/\/+$/, "");
   const url = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${decryptSecret(provider.apiKeyEnc)}`,
-      "content-type": "application/json",
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${decryptSecret(provider.apiKeyEnc)}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ...body, model: provider.upstreamModelId, stream: false }),
     },
-    body: JSON.stringify({ ...body, model: provider.upstreamModelId, stream: false }),
-  });
+    config.UPSTREAM_TIMEOUT_MS,
+    signal,
+  );
 
   const text = await res.text();
-  console.log(
-    "[llm] request",
-    JSON.stringify({ model: provider.upstreamModelId, messages: body.messages, tools: body.tools }).slice(0, 3000),
-  );
-  console.log("[llm] response", text.slice(0, 3000));
+  if (config.DEBUG_LLM_LOGS) {
+    console.log(
+      "[llm] request",
+      JSON.stringify({
+        model: provider.upstreamModelId,
+        messages: summarizeMessages(body.messages),
+        tools: body.tools ? "present" : undefined,
+      }),
+    );
+    console.log("[llm] response", summarizeResponse(text));
+  }
   if (!res.ok) {
     throw new Error(`upstream ${res.status}: ${text.slice(0, 500)}`);
   }
@@ -70,28 +132,40 @@ export async function callUpstream(
 export async function openUpstreamStream(
   provider: RoutableProviderModel,
   body: CompletionRequest,
+  signal?: AbortSignal,
 ): Promise<ReadableStream<Uint8Array>> {
   const base = provider.baseUrl.replace(/\/+$/, "");
   const url = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${decryptSecret(provider.apiKeyEnc)}`,
-      "content-type": "application/json",
-      accept: "text/event-stream",
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${decryptSecret(provider.apiKeyEnc)}`,
+        "content-type": "application/json",
+        accept: "text/event-stream",
+      },
+      body: JSON.stringify({
+        ...body,
+        model: provider.upstreamModelId,
+        stream: true,
+        stream_options: { include_usage: true },
+      }),
     },
-    body: JSON.stringify({
-      ...body,
-      model: provider.upstreamModelId,
-      stream: true,
-      stream_options: { include_usage: true },
-    }),
-  });
-  console.log(
-    "[llm stream] request",
-    JSON.stringify({ model: provider.upstreamModelId, messages: body.messages, tools: body.tools }).slice(0, 3000),
+    config.UPSTREAM_TIMEOUT_MS,
+    signal,
   );
+  if (config.DEBUG_LLM_LOGS) {
+    console.log(
+      "[llm stream] request",
+      JSON.stringify({
+        model: provider.upstreamModelId,
+        messages: summarizeMessages(body.messages),
+        tools: body.tools ? "present" : undefined,
+      }),
+    );
+  }
 
   if (!res.ok) {
     const text = await res.text();
@@ -115,14 +189,18 @@ export async function callImageGeneration(
   const base = provider.baseUrl.replace(/\/+$/, "");
   const url = base.endsWith("/images/generations") ? base : `${base}/images/generations`;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${decryptSecret(provider.apiKeyEnc)}`,
-      "content-type": "application/json",
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${decryptSecret(provider.apiKeyEnc)}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ...body, model: provider.upstreamModelId }),
     },
-    body: JSON.stringify({ ...body, model: provider.upstreamModelId }),
-  });
+    config.UPSTREAM_TIMEOUT_MS,
+  );
 
   const text = await res.text();
   if (!res.ok) throw new Error(`upstream ${res.status}: ${text.slice(0, 500)}`);

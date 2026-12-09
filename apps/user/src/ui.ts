@@ -49,6 +49,7 @@ const styles = `
   .acct-card { position:relative; background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px; cursor:pointer; transition: transform .15s, box-shadow .15s, border-color .15s; min-width:0; }
   .acct-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
   .acct-card.selected { border-color:#3b82f6; box-shadow: 0 0 0 2px rgba(59,130,246,.5); }
+  .acct-card:focus-within { outline: 2px solid #93c5fd; outline-offset: 2px; }
   .acct-card.crypto.selected { border-color:#f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,.5); }
   .acct-radio { position:absolute; opacity:0; pointer-events:none; }
   .acct-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -129,6 +130,21 @@ const styles = `
   .side-logout { margin-top:auto; padding-top:12px; }
   .side-logout button { width:100%; margin:0; }
   @media (max-width:480px) { .profile-name, .chev { display:none; } }
+  .toast-wrap { position:fixed; inset-inline-start:16px; bottom:calc(16px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px; z-index:80; max-width:min(92vw,360px); }
+  .toast { background:#141F36; color:#E6EDF7; border:1px solid #2DD4BF; border-radius:10px; padding:10px 12px; box-shadow:0 12px 30px rgba(0,0,0,.35); font-size:13px; }
+  .toast.error { border-color:#f87171; color:#fecaca; }
+  dialog { border:1px solid #24365C; border-radius:14px; background:#141F36; color:#E6EDF7; padding:0; width:min(92vw,480px); max-height:85dvh; }
+  dialog::backdrop { background:rgba(2,6,23,.65); }
+  .dialog-body { padding:18px; }
+  .dialog-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap; }
+  .dialog-actions button { margin:0; }
+  .conv-main { flex:1; min-width:0; background:transparent; border:0; color:inherit; text-align:inherit; padding:2px; margin:0; font-size:inherit; overflow-wrap:anywhere; }
+  .conv-main:hover { background:transparent; }
+  .chart-fallback { font-size:13px; color:#94A3BF; margin-top:8px; }
+  .chart-fallback li { margin:4px 0; }
+  button { min-height:40px; }
+  .acts button, .copy { min-height:32px; }
+  .wrap { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 `;
 
 const esc = (value: string) =>
@@ -192,7 +208,28 @@ export function layout(title: string, body: string, wide = false, nav = true): s
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet">
-<title>${title} · مسیریاب هوش مصنوعی</title><style>${styles}</style></head>
+<title>${title} · مسیریاب هوش مصنوعی</title><style>${styles}</style>
+<script>
+window.toast = function (message, type) {
+  var wrap = document.querySelector(".toast-wrap");
+  if (!wrap) { wrap = document.createElement("div"); wrap.className = "toast-wrap"; wrap.setAttribute("aria-live", "polite"); document.addEventListener("DOMContentLoaded", function () { document.body.appendChild(wrap); }); if (document.body) document.body.appendChild(wrap); }
+  var el = document.createElement("div");
+  el.className = "toast" + (type === "error" ? " error" : "");
+  el.setAttribute("role", type === "error" ? "alert" : "status");
+  el.textContent = message;
+  wrap.appendChild(el);
+  setTimeout(function () { el.remove(); }, 3200);
+};
+window.apiFetch = async function (url, init) {
+  const res = await fetch(url, init);
+  const text = await res.text();
+  let data = null;
+  if (text) { try { data = JSON.parse(text); } catch { data = text; } }
+  if (res.status === 401) { location.href = "/login"; throw new Error("نشست منقضی شده است"); }
+  if (!res.ok) throw new Error((data && typeof data === "object" && (data.error || data.message)) || (typeof data === "string" && data ? data.slice(0, 200) : "خطایی رخ داده است"));
+  return data;
+};
+</script></head>
 <body>${content}
 <script>
 (function () {
@@ -419,18 +456,27 @@ export function dashboardPage(
     </div>
     <div class="card">
       <div class="charts">
-        <div><h2>مصرف به تفکیک مدل</h2><canvas id="modelChart"></canvas></div>
-        <div><h2>مصرف به تفکیک کلید</h2><canvas id="keyChart"></canvas></div>
-        <div><h2>وب‌چت / API</h2><canvas id="surfaceChart"></canvas></div>
+        <div><h2>مصرف به تفکیک مدل</h2><canvas id="modelChart" role="img" aria-label="نمودار مصرف به تفکیک مدل"></canvas><div id="modelSummary" class="chart-fallback">در حال بارگذاری…</div></div>
+        <div><h2>مصرف به تفکیک کلید</h2><canvas id="keyChart" role="img" aria-label="نمودار مصرف به تفکیک کلید"></canvas><div id="keySummary" class="chart-fallback">در حال بارگذاری…</div></div>
+        <div><h2>وب‌چت / API</h2><canvas id="surfaceChart" role="img" aria-label="نمودار وب‌چت و API"></canvas><div id="surfaceSummary" class="chart-fallback">در حال بارگذاری…</div></div>
       </div>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script>
       const colors = ["#2DD4BF", "#F5B841", "#60A5FA", "#F472B6", "#A78BFA", "#34D399"];
-      function makeChart(id, stats, type) {
+      function makeChart(id, stats, type, summaryId) {
         const el = document.getElementById(id);
-        if (!el || !window.Chart) return;
+        if (!el) return;
         const clean = stats.filter(function (x) { return x && x.label !== undefined && x.label !== null; });
+        const summary = document.getElementById(summaryId);
+        const summaryHtml = clean.length
+          ? "<ul>" + clean.map(function (x) { return "<li>" + String(x.label) + ": " + (Number(x.value) || 0).toFixed(6) + "</li>"; }).join("") + "</ul>"
+          : "داده‌ای برای نمایش وجود ندارد.";
+        if (!window.Chart) {
+          if (summary) summary.innerHTML = summaryHtml;
+          return;
+        }
+        if (summary) summary.innerHTML = "";
         new Chart(el, {
           type: type,
           data: {
@@ -459,9 +505,15 @@ export function dashboardPage(
       fetch("/api/usage/stats?period=${period}")
         .then(function (r) { return r.json(); })
         .then(function (s) {
-          makeChart("modelChart", s.byModel, "doughnut");
-          makeChart("keyChart", s.byKey, "doughnut");
-          makeChart("surfaceChart", s.bySurface, "doughnut");
+          makeChart("modelChart", s.byModel, "doughnut", "modelSummary");
+          makeChart("keyChart", s.byKey, "doughnut", "keySummary");
+          makeChart("surfaceChart", s.bySurface, "doughnut", "surfaceSummary");
+        })
+        .catch(function () {
+          ["modelSummary", "keySummary", "surfaceSummary"].forEach(function (id) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = "خطا در بارگذاری نمودار";
+          });
         });
     </script>`,
     true,
@@ -508,7 +560,7 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
   return layout(
     "گفتگو",
     `<style>
-      .chat { display:flex; gap:12px; height: calc(100vh - 170px); min-height: 420px; }
+      .chat { display:flex; gap:12px; height: calc(100dvh - 170px); min-height: 420px; }
       .chat aside { width: 260px; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:12px; overflow:auto; }
       .chat main { flex:1; min-width:0; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:12px; display:flex; flex-direction:column; }
       .chat .row { display:flex; gap:8px; margin-bottom:8px; }
@@ -548,7 +600,7 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       .typing span:nth-child(3) { animation-delay: .4s; }
       @keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
       @media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: 1; } }
-      @media (max-width: 720px) { .chat { flex-direction:column; height:auto; } .chat aside { width:auto; } }
+      @media (max-width: 720px) { .chat { flex-direction:column; height:auto; min-height:0; } .chat aside { width:auto; max-height:190px; } .chat main { min-height: 420px; } }
     </style>
     <div class="chat">
       <aside>
@@ -571,11 +623,25 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         </div>
       </main>
     </div>
+    <dialog id="editDialog">
+      <form method="dialog" id="editForm">
+        <div class="dialog-body">
+          <h2>ویرایش پیام</h2>
+          <label for="editText">متن پیام</label>
+          <textarea id="editText" rows="4" required></textarea>
+          <div class="dialog-actions">
+            <button type="button" id="editCancel">انصراف</button>
+            <button type="submit">ذخیره و ارسال دوباره</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
     <script>
       const $ = (id) => document.getElementById(id);
       let convId = null;
       let uploadedFileId = null;
       let controller = null;
+      let editingId = null;
       let oldest = null;
       let hasMore = false;
       let loading = false;
@@ -611,46 +677,57 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         }
         return out;
       }
+      let messagesById = {};
       async function loadConvs() {
-        const res = await fetch("/api/conversations");
-        const items = await res.json();
-        $("convs").innerHTML = items.map((c) => '<li onclick="selectConv(\\'' + c.id + '\\')">' + esc(c.title) + '<button type="button" class="del" onclick="event.stopPropagation();delConv(\\'' + c.id + '\\')">×</button></li>').join("");
+        try {
+          const items = await apiFetch("/api/conversations");
+          $("convs").innerHTML = items.map((c) => '<li><button type="button" class="conv-main" onclick="selectConv(\\'' + c.id + '\\')">' + esc(c.title) + '</button><button type="button" class="del" aria-label="حذف گفتگو" onclick="event.stopPropagation();delConv(\\'' + c.id + '\\')">×</button></li>').join("");
+        } catch (err) { toast(err.message, "error"); }
       }
       async function delConv(id) {
-        await fetch("/api/conversations/" + id + "/delete", { method: "POST" });
-        if (convId === id) { convId = null; $("msgs").innerHTML = ""; }
-        await loadConvs();
+        try {
+          await apiFetch("/api/conversations/" + id + "/delete", { method: "POST" });
+          if (convId === id) { convId = null; $("msgs").innerHTML = ""; oldest = null; hasMore = false; }
+          toast("گفتگو حذف شد");
+          await loadConvs();
+        } catch (err) { toast(err.message, "error"); }
       }
       async function newChat() {
-        if (!$("model").value) { alert("ابتدا یک مدل انتخاب کنید"); return; }
-        const res = await fetch("/api/conversations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientModelName: $("model").value }) });
-        const conv = await res.json();
-        convId = conv.id;
-        await loadConvs();
-        await loadMsgs();
+        if (!$("model").value) { toast("ابتدا یک مدل انتخاب کنید", "error"); return; }
+        try {
+          const conv = await apiFetch("/api/conversations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientModelName: $("model").value }) });
+          convId = conv.id;
+          await loadConvs();
+          await loadMsgs();
+        } catch (err) { toast(err.message, "error"); }
       }
       async function selectConv(id) { convId = id; await loadMsgs(); }
       async function loadMsgs() {
         if (!convId) { $("msgs").innerHTML = ""; return; }
-        const res = await fetch("/api/conversations/" + convId);
-        const data = await res.json();
-        $("model").value = data.conversation.clientModelName;
-        $("msgs").innerHTML = data.messages.map(function (m, i) { return renderMsg(m, i === data.messages.length - 1); }).join("");
-        oldest = data.messages.length ? data.messages[0].createdAt : null;
-        hasMore = !!data.hasMore;
-        $("msgs").scrollTop = $("msgs").scrollHeight;
+        try {
+          const data = await apiFetch("/api/conversations/" + convId);
+          $("model").value = data.conversation.clientModelName;
+          messagesById = {};
+          data.messages.forEach(function (m) { messagesById[m.id] = m.content; });
+          $("msgs").innerHTML = data.messages.map(function (m, i) { return renderMsg(m, i === data.messages.length - 1); }).join("");
+          oldest = data.messages.length ? data.messages[0].createdAt : null;
+          hasMore = !!data.hasMore;
+          $("msgs").scrollTop = $("msgs").scrollHeight;
+        } catch (err) { toast(err.message, "error"); }
       }
       async function loadOlder() {
         if (!convId || !hasMore || loading || !oldest) return;
         loading = true;
         const prevHeight = $("msgs").scrollHeight;
         const prevTop = $("msgs").scrollTop;
-        const res = await fetch("/api/conversations/" + convId + "?before=" + encodeURIComponent(oldest));
-        const data = await res.json();
-        $("msgs").insertAdjacentHTML("afterbegin", data.messages.map(renderMsg).join(""));
-        if (data.messages.length) oldest = data.messages[0].createdAt;
-        hasMore = !!data.hasMore;
-        $("msgs").scrollTop = prevTop + ($("msgs").scrollHeight - prevHeight);
+        try {
+          const data = await apiFetch("/api/conversations/" + convId + "?before=" + encodeURIComponent(oldest));
+          data.messages.forEach(function (m) { messagesById[m.id] = m.content; });
+          $("msgs").insertAdjacentHTML("afterbegin", data.messages.map(function (m) { return renderMsg(m, false); }).join(""));
+          if (data.messages.length) oldest = data.messages[0].createdAt;
+          hasMore = !!data.hasMore;
+          $("msgs").scrollTop = prevTop + ($("msgs").scrollHeight - prevHeight);
+        } catch (err) { toast(err.message, "error"); }
         loading = false;
       }
       $("msgs").addEventListener("scroll", function () {
@@ -676,16 +753,19 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
       }
       $("model").addEventListener("change", async () => {
         if (!convId) return;
-        await fetch("/api/conversations/" + convId, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientModelName: $("model").value }) });
+        try {
+          await apiFetch("/api/conversations/" + convId, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientModelName: $("model").value }) });
+          toast("مدل به‌روز شد");
+        } catch (err) { toast(err.message, "error"); }
       });
       async function uploadFile(file) {
         const form = new FormData();
         form.append("file", file);
-        const res = await fetch("/api/files", { method: "POST", body: form });
-        if (!res.ok) { alert(await res.text()); return; }
-        const data = await res.json();
-        uploadedFileId = data.id;
-        $("attachment").innerHTML = '<div class="thumb"><img class="attach" src="' + data.url + '" alt="' + esc(data.name) + '"><button type="button" class="rm" onclick="removeAttachment()">×</button></div>';
+        try {
+          const data = await apiFetch("/api/files", { method: "POST", body: form });
+          uploadedFileId = data.id;
+          $("attachment").innerHTML = '<div class="thumb"><img class="attach" src="' + data.url + '" alt="' + esc(data.name) + '"><button type="button" class="rm" aria-label="حذف تصویر" onclick="removeAttachment()">×</button></div>';
+        } catch (err) { toast(err.message, "error"); }
       }
       $("fileInput").addEventListener("change", function () {
         const file = this.files && this.files[0];
@@ -709,31 +789,46 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
         $("attachment").innerHTML = "";
         $("fileInput").value = "";
       }
-      function copyMsg(btn) {
+      async function copyMsg(btn) {
         const text = btn.closest(".bubble").textContent;
-        if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { alert("کپی شد"); });
-        else alert(text);
+        try {
+          await navigator.clipboard.writeText(text);
+          toast("کپی شد");
+        } catch {
+          toast("کپی نشد", "error");
+        }
       }
-      async function editMsg(id) {
-        const bubble = document.querySelector('[data-mid="' + id + '"]');
-        const old = bubble ? bubble.textContent : "";
-        const next = prompt("ویرایش پیام:", old);
-        if (!next || !next.trim()) return;
-        await fetch("/api/conversations/" + convId + "/messages/" + id, { method: "DELETE" });
-        await loadMsgs();
-        $("inp").value = next;
-        $("inp").focus();
+      function editMsg(id) {
+        editingId = id;
+        $("editText").value = messagesById[id] || "";
+        $("editDialog").showModal();
+        $("editText").focus();
       }
+      $("editCancel").addEventListener("click", function () { $("editDialog").close(); });
+      $("editForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const next = $("editText").value.trim();
+        if (!next || !editingId) return;
+        try {
+          await apiFetch("/api/conversations/" + convId + "/messages/" + editingId, { method: "DELETE" });
+          $("editDialog").close();
+          await loadMsgs();
+          $("inp").value = next;
+          $("composer").requestSubmit();
+        } catch (err) { toast(err.message, "error"); }
+      });
       async function regen() {
         const assistants = document.querySelectorAll(".bubble.assistant");
         const lastAssistant = assistants[assistants.length - 1];
         const users = document.querySelectorAll(".bubble.user");
         const lastUser = users[users.length - 1];
         if (!lastAssistant || !lastUser) return;
-        await fetch("/api/conversations/" + convId + "/messages/" + lastAssistant.dataset.mid, { method: "DELETE" });
-        $("inp").value = lastUser.textContent;
-        await loadMsgs();
-        $("composer").requestSubmit();
+        try {
+          await apiFetch("/api/conversations/" + convId + "/messages/" + lastAssistant.dataset.mid, { method: "DELETE" });
+          $("inp").value = messagesById[lastUser.dataset.mid] || lastUser.textContent;
+          await loadMsgs();
+          $("composer").requestSubmit();
+        } catch (err) { toast(err.message, "error"); }
       }
       function stopGen() { if (controller) controller.abort(); }
       $("composer").addEventListener("submit", async (e) => {
@@ -766,7 +861,13 @@ export function chatPage(models: { name: string; capabilities: string }[]): stri
             body: JSON.stringify({ content: text, fileIds: fileId ? [fileId] : [] }),
             signal: controller.signal,
           });
-          if (!res.ok || !res.body) {
+          if (!res.ok) {
+            const message = await res.text();
+            assistant.textContent = message || "خطا در ارسال پیام";
+            toast(assistant.textContent, "error");
+            return;
+          }
+          if (!res.body) {
             assistant.textContent = "خطا در ارسال پیام";
             return;
           }
@@ -858,7 +959,7 @@ export function keysPage(keys: KeyRow[], models: string[], baseUrl: string): str
     "کلیدها",
     `<div class="card">
       <h1>کلیدهای API</h1>
-      <button type="button" onclick="create()">ساخت کلید جدید</button>
+      <button type="button" onclick="openKeyDialog()">ساخت کلید جدید</button>
       <div id="newKey"></div>
       <div class="table-wrap">
       <table>
@@ -879,35 +980,58 @@ export function keysPage(keys: KeyRow[], models: string[], baseUrl: string): str
       <button type="button" onclick="copy($('model').value)">کپی نام مدل</button>
     </div>
 
+    <dialog id="keyDialog">
+      <form id="keyForm">
+        <div class="dialog-body">
+          <h2>ساخت کلید جدید</h2>
+          <label for="keyName">نام کلید</label>
+          <input id="keyName" maxlength="60" required>
+          <div class="dialog-actions">
+            <button type="button" id="keyCancel">انصراف</button>
+            <button type="submit">ساخت کلید</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+
     <script>
       const $ = (id) => document.getElementById(id);
       function copy(text) {
-        if (navigator.clipboard) {
-          navigator.clipboard.writeText(text).then(function () { alert("کپی شد"); }, function () { alert("کپی نشد"); });
-        } else {
-          alert(text);
-        }
+        navigator.clipboard.writeText(text).then(function () { toast("کپی شد"); }, function () { toast("کپی نشد", "error"); });
       }
       function keyRow(k) {
         return '<tr><td>' + (k.name || "بدون نام") + '</td><td>' + k.keyPrefix + '…</td><td>' + (k.revoked ? "لغو شده" : "فعال") + '</td><td class="muted"><time data-iso="' + k.createdAt + '">' + k.createdAt + '</time></td><td>' + (k.revoked ? "" : '<button type="button" onclick="revoke(\\'' + k.id + '\\')">لغو</button>') + "</td></tr>";
       }
       async function loadKeys() {
-        const res = await fetch("/api/keys");
-        const keys = await res.json();
-        $("keyRows").innerHTML = keys.map(keyRow).join("");
-        document.querySelectorAll("time[data-iso]").forEach(function (el) { el.textContent = new Date(el.dataset.iso).toLocaleString("fa-IR"); });
+        try {
+          const keys = await apiFetch("/api/keys");
+          $("keyRows").innerHTML = keys.map(keyRow).join("");
+          document.querySelectorAll("time[data-iso]").forEach(function (el) { el.textContent = new Date(el.dataset.iso).toLocaleString("fa-IR"); });
+        } catch (err) { toast(err.message, "error"); }
       }
-      async function create() {
-        const name = prompt("نام کلید:", "");
-        if (!name || !name.trim()) return;
-        const res = await fetch("/api/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name.trim() }) });
-        const data = await res.json();
-        $("newKey").innerHTML = '<p>کلید جدید (فقط یک بار نمایش می‌شود):</p><input id="rawKey" value="' + data.raw + '" readonly><button type="button" onclick="copy(this.previousElementSibling.value)">کپی کلید</button>';
-        await loadKeys();
+      function openKeyDialog() {
+        $("keyName").value = "";
+        $("keyDialog").showModal();
+        $("keyName").focus();
       }
+      $("keyCancel").addEventListener("click", function () { $("keyDialog").close(); });
+      $("keyForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const name = $("keyName").value.trim();
+        if (!name) return;
+        try {
+          const data = await apiFetch("/api/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
+          $("keyDialog").close();
+          $("newKey").innerHTML = '<p>کلید جدید (فقط یک بار نمایش می‌شود):</p><input id="rawKey" value="' + data.raw + '" readonly><button type="button" onclick="copy(this.previousElementSibling.value)">کپی کلید</button>';
+          await loadKeys();
+        } catch (err) { toast(err.message, "error"); }
+      });
       async function revoke(id) {
-        await fetch("/api/keys/" + id + "/revoke", { method: "POST" });
-        await loadKeys();
+        try {
+          await apiFetch("/api/keys/" + id + "/revoke", { method: "POST" });
+          toast("کلید لغو شد");
+          await loadKeys();
+        } catch (err) { toast(err.message, "error"); }
       }
       loadKeys();
     </script>`,
@@ -916,6 +1040,7 @@ export function keysPage(keys: KeyRow[], models: string[], baseUrl: string): str
 }
 
 export type TopupAccount = {
+  id: string;
   bankName: string;
   accountName: string;
   accountNumber: string;
@@ -1014,16 +1139,22 @@ export function topupPage(accounts: TopupAccount[], requests: TopupRequest[]): s
         el.classList.add("selected");
         el.querySelector('input[name="bankAccountId"]').checked = true;
       }
+      document.addEventListener("change", function (e) {
+        if (e.target && e.target.name === "bankAccountId") {
+          document.querySelectorAll(".acct-card").forEach(function (c) { c.classList.remove("selected"); });
+          var card = e.target.closest(".acct-card");
+          if (card) card.classList.add("selected");
+        }
+      });
       function copyText(text) {
-        if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { alert("کپی شد"); });
-        else alert(text);
+        navigator.clipboard.writeText(text).then(function () { toast("کپی شد"); }, function () { toast("کپی نشد", "error"); });
       }
       function renderAccounts() {
         const list = accountsByMethod[$("method").value] || [];
         $("accounts").innerHTML = list.length
           ? list.map(function (a) {
               const accent = a.paymentMethod === "رمز ارز" ? "crypto" : "card";
-              return '<div class="acct-card ' + accent + '" data-rate="' + (a.rate || 0) + '" onclick="selectCard(this)">' +
+              return '<label class="acct-card ' + accent + '" data-rate="' + (a.rate || 0) + '">' +
                 '<input type="radio" name="bankAccountId" value="' + a.id + '" class="acct-radio">' +
                 '<div class="acct-head"><span class="badge">' + a.paymentMethod + '</span><strong>' + a.bankName + '</strong></div>' +
                 '<div class="acct-name">' + a.accountName + '</div>' +
@@ -1032,15 +1163,15 @@ export function topupPage(accounts: TopupAccount[], requests: TopupRequest[]): s
                 (a.iban ? '<div class="acct-row"><span>IBAN</span><span>' + a.iban + '</span><button type="button" class="copy" onclick="event.stopPropagation();copyText(this.dataset.copy)" data-copy="' + a.iban + '">کپی</button></div>' : '') +
                 '<div class="acct-equiv">معادل: <span class="equiv">0</span> <span class="cur">' + (a.currencyName || a.currencyCode || a.currency) + '</span></div>' +
                 '<button type="button" class="pay" onclick="event.stopPropagation();pay(\\'' + a.id + '\\')">پرداخت</button>' +
-                '</div>';
+                '</label>';
             }).join("")
           : '<p class="muted">حسابی برای این روش پرداخت وجود ندارد.</p>';
       }
       async function pay(id) {
         const amount = $("amount").value;
-        if (!amount) { alert("مبلغ را وارد کنید"); return; }
-        if (!/^[0-9]+$/.test(amount)) { alert("مبلغ باید عدد صحیح باشد"); return; }
-        if (Number(amount) > 100) { alert("حداکثر مبلغ ۱۰۰ دلار است"); return; }
+        if (!amount) { toast("مبلغ را وارد کنید", "error"); return; }
+        if (!/^[0-9]+$/.test(amount)) { toast("مبلغ باید عدد صحیح باشد", "error"); return; }
+        if (Number(amount) > 100) { toast("حداکثر مبلغ ۱۰۰ دلار است", "error"); return; }
         location.href = "/topup/pay?amount=" + encodeURIComponent(amount) + "&bankAccountId=" + id;
       }
       renderAccounts();
@@ -1090,8 +1221,10 @@ export function topupPaymentPage(request: TopupRequest, accounts: TopupAccount[]
     </div>
     <script>
       async function claim() {
-        const res = await fetch("/api/topup/${request.id}/claim", { method: "POST" });
-        if (res.ok) location.href = "/topup"; else alert(await res.text());
+        try {
+          await apiFetch("/api/topup/${request.id}/claim", { method: "POST" });
+          location.href = "/topup";
+        } catch (err) { toast(err.message, "error"); }
       }
     </script>`,
   );
@@ -1114,12 +1247,13 @@ export function topupPayPage(amount: string, account: TopupAccount): string {
     </div>
     <script>
       function copyText(text) {
-        if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { alert("کپی شد"); });
-        else alert(text);
+        navigator.clipboard.writeText(text).then(function () { toast("کپی شد"); }, function () { toast("کپی نشد", "error"); });
       }
       async function claim() {
-        const res = await fetch("/api/topup/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amount: "${amount}", bankAccountId: "${account.id}" }) });
-        if (res.ok) location.href = "/topup"; else alert(await res.text());
+        try {
+          await apiFetch("/api/topup/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amount: "${amount}", bankAccountId: "${account.id}" }) });
+          location.href = "/topup";
+        } catch (err) { toast(err.message, "error"); }
       }
     </script>`,
   );
